@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dsh-context 参考布局（复刻示意）</title>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --panel2:#fbfbfc; --line:#e6e8ec; --line2:#d8dbe1;
+  --text:#17191f; --muted:#6b7280; --faint:#9aa1ad; --accent:#4f46e5;
+  --sys:#6366f1; --tools:#f59e0b; --user:#22c55e; --inject:#a855f7; --skill:#f97316; --assistant:#3b82f6; --tool:#14b8a6;
+  --hatch:repeating-linear-gradient(135deg,#eceef2 0 4px,#f7f8fa 4px 8px);
+  --radius:12px; --shadow:0 1px 2px rgba(16,24,40,.04);
+}
+[data-theme="dark"]{
+  --bg:#0d0f13; --panel:#15181e; --panel2:#1a1e25; --line:#262b33; --line2:#333946;
+  --text:#e8eaf0; --muted:#9aa3b2; --faint:#6f7887; --accent:#818cf8;
+  --hatch:repeating-linear-gradient(135deg,#242832 0 4px,#1a1e25 4px 8px);
+  --shadow:none;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:13px;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.shell{display:grid;grid-template-columns:52px minmax(0,1fr);min-height:100vh}
+.rail{border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 0}
+.rail .dot{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:var(--muted);font-size:14px}
+.rail .dot.on{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+.main{max-width:1260px;width:100%;margin:0 auto;padding:20px 28px 64px}
+.crumbs{display:flex;align-items:center;gap:8px;color:var(--faint);font-size:12px;margin-bottom:10px}
+.titlebar{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:16px}
+h1{font-size:20px;line-height:1.25;margin:0 0 4px;letter-spacing:-.01em}
+.sub{color:var(--muted);font-size:12px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chip{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--muted);font-size:11px}
+.chip b{color:var(--text);font-weight:600}
+.actions{display:flex;align-items:center;gap:6px}
+.btn{height:28px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--muted);font-size:12px}
+.btn:hover{border-color:var(--line2);color:var(--text)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+.seg button{height:26px;padding:0 9px;font-size:11.5px;color:var(--muted);border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button.on{background:color-mix(in srgb,var(--accent) 10%,transparent);color:var(--accent);font-weight:600}
+.tabs{display:flex;gap:18px;border-bottom:1px solid var(--line);margin:0 0 18px}
+.tab{position:relative;padding:0 2px 9px;color:var(--muted);font-size:13px}
+.tab.on{color:var(--text);font-weight:600}
+.tab.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--accent);border-radius:2px 2px 0 0}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+.card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.card-h h3{margin:0;font-size:12.5px;font-weight:650;letter-spacing:.01em}
+.card-h .meta{color:var(--faint);font-size:11px;font-variant-numeric:tabular-nums}
+.card-b{padding:14px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 6px}
+.kpi .k{color:var(--faint);font-size:10.5px;letter-spacing:.02em;text-transform:uppercase}
+.kpi .v{font-size:17px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.01em;margin-top:2px}
+.kpi .v small{font-size:11px;font-weight:500;color:var(--muted);margin-left:2px}
+.big{font-size:26px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.big small{font-size:12px;color:var(--muted);font-weight:500;margin-left:4px}
+.stack{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--panel2);gap:1px}
+.stack .s{height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px}
+.legend .li{display:inline-flex;align-items:center;gap:5px;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+.legend i{width:7px;height:7px;border-radius:2px;flex:none}
+.rows{margin-top:10px;display:flex;flex-direction:column;gap:5px}
+.row{display:grid;grid-template-columns:10px minmax(0,1fr) auto auto;align-items:center;gap:8px;font-size:11.5px}
+.row .nm{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .val{font-variant-numeric:tabular-nums;color:var(--text)}
+.row .pct{font-variant-numeric:tabular-nums;color:var(--faint);width:44px;text-align:right}
+.row i{width:8px;height:8px;border-radius:2px}
+.muted{color:var(--muted)}
+.faint{color:var(--faint)}
+.num{font-variant-numeric:tabular-nums}
+.ov-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:10px}
+.ov-head .pct{font-size:22px;font-weight:700;letter-spacing:-.02em}
+.ov-bar{display:flex;height:30px;border-radius:7px;overflow:hidden;background:var(--panel2);gap:1px}
+.ov-bar .s{height:100%}
+.ov-bar .res{background:var(--hatch);border-left:1px solid var(--line2)}
+.ov-legend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 16px;margin-top:12px}
+.ov-legend .li{display:flex;align-items:center;gap:7px;font-size:11.5px;min-width:0}
+.ov-legend i{width:8px;height:8px;border-radius:2px;flex:none}
+.ov-legend .nm{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ov-legend .val{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--text);white-space:nowrap}
+.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.toolbar .spacer{flex:1}
+.tl{position:relative;height:236px;display:flex;align-items:flex-end;gap:3px;padding:16px 2px 0;margin-top:4px}
+.tl::before{content:"";position:absolute;left:0;right:0;bottom:0;border-top:1px solid var(--line2)}
+.gl{position:absolute;left:0;right:0;border-top:1px dashed var(--line);pointer-events:none}
+.gl span{position:absolute;left:0;top:-8px;background:var(--panel);padding-right:4px;color:var(--faint);font-size:9.5px;font-variant-numeric:tabular-nums}
+.tl-bar{position:relative;flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;min-width:0}
+.tl-stack{display:flex;flex-direction:column-reverse;width:100%;border-radius:2px 2px 0 0;overflow:hidden;gap:.5px}
+.tl-stack .s{width:100%}
+.tl-bar.on .tl-stack{outline:1.5px solid var(--accent);outline-offset:1px}
+.flag{position:absolute;left:50%;transform:translateX(-50%);width:12px;height:12px;display:grid;place-items:center;font-size:9px;color:var(--panel);border-radius:3px;z-index:2}
+.flag.c{background:#ef4444}
+.flag.m{background:#8b5cf6}
+.flag.a{background:#f59e0b}
+.axis{display:flex;justify-content:space-between;color:var(--faint);font-size:10px;margin-top:6px;font-variant-numeric:tabular-nums}
+.brief{display:grid;grid-template-columns:56px minmax(0,1fr);gap:6px 12px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:11.5px}
+.brief .k{color:var(--faint);letter-spacing:.02em}
+.brief .v{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brief .v b{color:var(--text);font-weight:600}
+.browser{display:grid;grid-template-columns:318px minmax(0,1fr);gap:12px}
+.cats{display:flex;flex-direction:column;gap:5px}
+.cat{border:1px solid var(--line);border-radius:8px;background:var(--panel2);overflow:hidden}
+.cat .hd{display:flex;align-items:center;gap:7px;padding:7px 9px;cursor:default}
+.cat .hd i{width:8px;height:8px;border-radius:2px;flex:none}
+.cat .hd .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px}
+.cat .hd .ct{margin-left:auto;color:var(--faint);font-size:10.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cat .hd .tk{font-variant-numeric:tabular-nums;color:var(--text);font-size:11px;white-space:nowrap}
+.cat.on{border-color:color-mix(in srgb,var(--accent) 40%,var(--line));background:color-mix(in srgb,var(--accent) 5%,var(--panel2))}
+.tbl{width:100%;border-collapse:collapse;font-size:11.5px}
+.tbl th{text-align:left;color:var(--faint);font-weight:500;font-size:10.5px;letter-spacing:.02em;padding:0 6px 6px;border-bottom:1px solid var(--line)}
+.tbl td{padding:6px;border-bottom:1px solid var(--line);vertical-align:top}
+.tbl tr:last-child td{border-bottom:0}
+.tbl td.pos{color:var(--faint);font-variant-numeric:tabular-nums;width:42px}
+.tbl td.tok{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;width:64px}
+.tbl td .txt{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.tbl td .txt b{color:var(--text);font-weight:600}
+.diff{display:inline-block;margin-right:5px;padding:0 4px;border-radius:4px;font-size:9.5px;font-variant-numeric:tabular-nums;background:color-mix(in srgb,var(--user) 16%,transparent);color:#15803d}
+.events{display:flex;flex-direction:column}
+.ev{display:grid;grid-template-columns:86px 96px minmax(0,1fr) auto;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:11.5px}
+.ev:last-child{border-bottom:0}
+.ev .at{color:var(--faint);font-variant-numeric:tabular-nums}
+.ev .kind{display:inline-flex;align-items:center;gap:5px;color:var(--muted)}
+.ev .kind i{width:7px;height:7px;border-radius:2px}
+.ev .desc{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ev .d{font-variant-numeric:tabular-nums;color:var(--faint)}
+.note{margin-top:14px;padding:9px 12px;border:1px dashed var(--line2);border-radius:9px;color:var(--faint);font-size:11px;line-height:1.6;background:var(--panel2)}
+.kpi4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.kcard .card-b{padding:13px 14px}
+.kcard .lbl{color:var(--faint);font-size:10.5px;letter-spacing:.03em}
+.kcard .val{font-size:21px;font-weight:700;letter-spacing:-.02em;margin-top:4px;font-variant-numeric:tabular-nums}
+.kcard .val small{font-size:11px;color:var(--muted);font-weight:500}
+.kcard .delta{margin-top:5px;font-size:10.5px;color:var(--muted)}
+.kcard .delta b{color:#16a34a;font-weight:600}
+.insights{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px;margin-bottom:12px}
+.bars7{display:flex;align-items:flex-end;gap:10px;height:150px;padding-top:8px}
+.bars7 .col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:3px;height:100%;min-width:0}
+.bars7 .b{width:100%;border-radius:3px 3px 0 0;background:color-mix(in srgb,var(--accent) 72%,transparent)}
+.bars7 .b.c{background:color-mix(in srgb,var(--tool) 70%,transparent)}
+.bars7 .lb{text-align:center;color:var(--faint);font-size:9.5px;margin-top:5px}
+.bars7 .col .grp{display:flex;gap:2px;align-items:flex-end;width:100%;height:100%}
+.bars7 .col .grp .b{flex:1}
+.heat{display:grid;grid-template-columns:repeat(14,1fr);gap:3px}
+.heat i{display:block;aspect-ratio:1;border-radius:2px;background:var(--panel2)}
+.ring-wrap{display:flex;align-items:center;gap:16px}
+.ring{width:112px;height:112px;border-radius:50%;background:conic-gradient(var(--sys) 0 4.9%,var(--tools) 0 11.6%,var(--user) 0 14.4%,var(--inject) 0 16.4%,var(--assistant) 0 37.8%,var(--tool) 0 100%);position:relative;flex:none}
+.ring::after{content:"";position:absolute;inset:18px;border-radius:50%;background:var(--panel)}
+.ring .mid{position:absolute;inset:0;display:grid;place-items:center;text-align:center;z-index:1}
+.ring .mid b{display:block;font-size:18px;letter-spacing:-.02em}
+.ring .mid span{font-size:9.5px;color:var(--faint)}
+.sess{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.scard .card-b{padding:12px}
+.scard .top{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.scard .t{font-weight:600;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scard .p{color:var(--faint);font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini-ring{width:34px;height:34px;border-radius:50%;background:conic-gradient(var(--sys) 0 5%,var(--tools) 0 12%,var(--user) 0 15%,var(--inject) 0 17%,var(--assistant) 0 38%,var(--tool) 0 100%);position:relative;flex:none}
+.mini-ring::after{content:"";position:absolute;inset:7px;border-radius:50%;background:var(--panel)}
+.scard .stat{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:4px}
+.scard .stat b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.insight-note{display:flex;align-items:center;gap:8px;color:var(--faint);font-size:11px;margin:12px 0 0}
+.insight-note b{color:var(--muted);font-weight:500}
+@media (max-width:1100px){.grid3{grid-template-columns:1fr}.browser{grid-template-columns:1fr}.kpi4{grid-template-columns:repeat(2,1fr)}.insights{grid-template-columns:1fr}.sess{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <div class="dot" title="会话">◧</div>
+    <div class="dot on" title="上下文">◔</div>
+    <div class="dot" title="插件">◇</div>
+    <div class="dot" title="自动化">⌁</div>
+    <div class="dot" title="设置" style="margin-top:auto">⚙</div>
+  </aside>
+  <main class="main">
+    <div class="crumbs">DeepSeek Harness <span>/</span> 参考布局 <span>/</span> dsh-context 复刻（示意数据）</div>
+    <div class="titlebar">
+      <div>
+        <h1>Context</h1>
+        <div class="sub">iRead · 安卓小说阅读器 <span class="faint">·</span> gpt-6.1-sol <span class="faint">·</span> 136 turns</div>
+        <div class="chips">
+          <span class="chip">窗口 <b>475,000</b></span>
+          <span class="chip">当前 <b>448,590</b></span>
+          <span class="chip">Cache <b>99.1%</b></span>
+          <span class="chip">Compaction <b>24</b></span>
+        </div>
+      </div>
+      <div class="actions">
+        <div class="seg" id="viewSeg">
+          <button class="on" data-view="context">Context</button>
+          <button data-view="fleet">Fleet</button>
+          <button data-view="insights">Insights</button>
+        </div>
+        <button class="btn" id="themeBtn">切换主题</button>
+      </div>
+    </div>
+
+    <div class="tabs"><div class="tab on">Context</div><div class="tab">Fleet</div><div class="tab">Insights</div></div>
+
+    <section id="view-context">
+      <div class="grid3">
+        <div class="card">
+          <div class="card-h"><h3>上下文统计</h3><span class="meta">本会话</span></div>
+          <div class="card-b">
+            <div class="kpis">
+              <div class="kpi"><div class="k">Turns</div><div class="v">136</div></div>
+              <div class="kpi"><div class="k">Steps</div><div class="v">5,008</div></div>
+              <div class="kpi"><div class="k">Human inputs</div><div class="v">128</div></div>
+              <div class="kpi"><div class="k">Tool calls</div><div class="v">4,873</div></div>
+              <div class="kpi"><div class="k">Compactions</div><div class="v">24</div></div>
+              <div class="kpi"><div class="k">估算成本</div><div class="v">$12.84</div></div>
+            </div>
+            <div class="rows">
+              <div class="row"><i style="background:var(--tool)"></i><span class="nm">Agent network · 1 个 agent</span><span class="val">758.6M</span><span class="pct">billed</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>Token 统计</h3><span class="meta">cache 99.1%</span></div>
+          <div class="card-b">
+            <div class="big">758.6M<small>tokens</small></div>
+            <div class="stack" style="margin-top:10px">
+              <div class="s" style="width:2.4%;background:var(--sys)"></div>
+              <div class="s" style="width:5.4%;background:var(--tools)"></div>
+              <div class="s" style="width:.8%;background:var(--user)"></div>
+              <div class="s" style="width:.4%;background:var(--inject)"></div>
+              <div class="s" style="width:.2%;background:var(--skill)"></div>
+              <div class="s" style="width:12.5%;background:var(--assistant)"></div>
+              <div class="s" style="width:78.3%;background:var(--tool)"></div>
+            </div>
+            <div class="legend">
+              <span class="li"><i style="background:var(--sys)"></i>System 18.4M</span>
+              <span class="li"><i style="background:var(--tools)"></i>Tools 41.2M</span>
+              <span class="li"><i style="background:var(--user)"></i>User 5.9M</span>
+              <span class="li"><i style="background:var(--inject)"></i>Injected 3.1M</span>
+              <span class="li"><i style="background:var(--skill)"></i>Skills 1.8M</span>
+              <span class="li"><i style="background:var(--assistant)"></i>Assistant 94.6M</span>
+              <span class="li"><i style="background:var(--tool)"></i>Tool results 593.6M</span>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>时间统计</h3><span class="meta">活跃 3h 42m</span></div>
+          <div class="card-b">
+            <div class="kpis">
+              <div class="kpi"><div class="k">LLM 生成</div><div class="v">62%</div></div>
+              <div class="kpi"><div class="k">工具执行</div><div class="v">31%</div></div>
+              <div class="kpi"><div class="k">Overhead</div><div class="v">7%</div></div>
+              <div class="kpi"><div class="k">TTFT</div><div class="v">0.9s</div></div>
+              <div class="kpi"><div class="k">TPS</div><div class="v">48</div></div>
+              <div class="kpi"><div class="k">Tool 次数</div><div class="v">4,873</div></div>
+            </div>
+            <div class="stack" style="margin-top:12px">
+              <div class="s" style="width:62%;background:var(--assistant)"></div>
+              <div class="s" style="width:31%;background:var(--tools)"></div>
+              <div class="s" style="width:7%;background:var(--line2)"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:12px">
+        <div class="card-h"><h3>当前上下文</h3><span class="meta">Live · 下一次请求的估算装配</span></div>
+        <div class="card-b">
+          <div class="ov-head">
+            <div><span class="pct">94.4%</span> <span class="muted">of window</span> <span class="faint">·</span> <span class="num">448,590 / 475,000</span></div>
+            <div class="faint">估算值，非官方分类统计</div>
+          </div>
+          <div class="ov-bar">
+            <div class="s" style="width:4.87%;background:var(--sys)"></div>
+            <div class="s" style="width:6.71%;background:var(--tools)"></div>
+            <div class="s" style="width:2.78%;background:var(--user)"></div>
+            <div class="s" style="width:1.99%;background:var(--inject)"></div>
+            <div class="s" style="width:21.48%;background:var(--assistant)"></div>
+            <div class="s" style="width:62.17%;background:var(--tool)"></div>
+            <div class="s res" style="width:5.56%"></div>
+          </div>
+          <div class="ov-legend">
+            <span class="li"><i style="background:var(--sys)"></i><span class="nm">System Prompt</span><span class="val">21,840 · 4.9%</span></span>
+            <span class="li"><i style="background:var(--tools)"></i><span class="nm">Tool Schemas</span><span class="val">30,120 · 6.7%</span></span>
+            <span class="li"><i style="background:var(--user)"></i><span class="nm">User Messages</span><span class="val">12,460 · 2.8%</span></span>
+            <span class="li"><i style="background:var(--inject)"></i><span class="nm">Injected Context</span><span class="val">8,930 · 2.0%</span></span>
+            <span class="li"><i style="background:var(--assistant)"></i><span class="nm">Assistant Replies</span><span class="val">96,340 · 21.5%</span></span>
+            <span class="li"><i style="background:var(--tool)"></i><span class="nm">Tool Results</span><span class="val">278,900 · 62.2%</span></span>
+            <span class="li"><i style="background:var(--hatch);border:1px solid var(--line2)"></i><span class="nm">Free / compaction headroom</span><span class="val">26,410 · 5.6%</span></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:12px">
+        <div class="card-h">
+          <h3>上下文时间线</h3>
+          <div class="toolbar">
+            <div class="seg"><button class="on">Step</button><button>Turn</button></div>
+            <div class="seg"><button class="on">Total</button><button>Delta</button></div>
+            <button class="btn">Overview</button>
+            <button class="btn">Adaptive</button>
+          </div>
+        </div>
+        <div class="card-b">
+          <div class="tl" id="timeline"></div>
+          <div class="axis"><span>R1</span><span>R10</span><span>R19</span><span>R28</span><span>R37</span><span>R46</span><span>R56</span></div>
+          <div class="brief">
+            <div class="k">User</div><div class="v">我想做一个在安卓手机上读电子小说的 app，你先看看现有的目录结构。</div>
+            <div class="k">In</div><div class="v"><b>+28,410</b> tokens · tool results <span class="faint">·</span> <b>+1,240</b> user message <span class="faint">·</span> 2 个 skill 注入</div>
+            <div class="k">Response</div><div class="v">exec ×6 <span class="faint">·</span> 读取 12 个文件 <span class="faint">·</span> 12.4k 输出</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:12px">
+        <div class="card-h"><h3>上下文浏览器</h3><span class="meta">Live · 下一次请求 · 5,140 项</span></div>
+        <div class="card-b">
+          <div class="browser">
+            <div class="cats">
+              <div class="cat on"><div class="hd"><i style="background:var(--sys)"></i><span class="nm">System Prompt</span><span class="ct">1</span><span class="tk">21.8k</span></div></div>
+              <div class="cat"><div class="hd"><i style="background:var(--tools)"></i><span class="nm">Tool Schemas</span><span class="ct">34</span><span class="tk">30.1k</span></div></div>
+              <div class="cat"><div class="hd"><i style="background:var(--user)"></i><span class="nm">User Messages</span><span class="ct">128</span><span class="tk">12.5k</span></div></div>
+              <div class="cat"><div class="hd"><i style="background:var(--inject)"></i><span class="nm">Injected Context</span><span class="ct">6</span><span class="tk">8.9k</span></div></div>
+              <div class="cat"><div class="hd"><i style="background:var(--skill)"></i><span class="nm">Skill Injections</span><span class="ct">2</span><span class="tk">2.1k</span></div></div>
+              <div class="cat"><div class="hd"><i style="background:var(--assistant)"></i><span class="nm">Assistant Messages</span><span class="ct">96</span><span class="tk">96.3k</span></div></div>
+              <div class="cat"><div class="hd"><i style="background:var(--tool)"></i><span class="nm">Tool Results</span><span class="ct">4,873</span><span class="tk">278.9k</span></div></div>
+              <div class="note">点击分类展开逐项内容；每条显示 token 估算、位置和差异。长内容按需展开，不整段塞进页面。</div>
+            </div>
+            <div>
+              <table class="tbl">
+                <thead><tr><th>#</th><th>内容</th><th style="text-align:right">≈tokens</th></tr></thead>
+                <tbody>
+                  <tr><td class="pos">4821</td><td><div class="txt"><b>You are Codex, an agent based on GPT-6…</b> <span class="faint">system</span></div></td><td class="tok">21,840</td></tr>
+                  <tr><td class="pos">4822</td><td><div class="txt"><b>functions.exec</b> · Run JavaScript to orchestrate… <span class="faint">schema</span></div></td><td class="tok">4,120</td></tr>
+                  <tr><td class="pos">4823</td><td><div class="txt"><span class="diff">+1,240</span>我想做一个在安卓手机上读电子小说的 app… <span class="faint">user</span></div></td><td class="tok">1,240</td></tr>
+                  <tr><td class="pos">4824</td><td><div class="txt"><span class="diff">+3,410</span><b>exec</b> · find . -maxdepth 2 -type f … <span class="faint">tool</span></div></td><td class="tok">3,410</td></tr>
+                  <tr><td class="pos">4825</td><td><div class="txt"><span class="diff">+860</span>目录结构：app/、gradle/、README.md… <span class="faint">tool result</span></div></td><td class="tok">860</td></tr>
+                  <tr><td class="pos">4826</td><td><div class="txt"><span class="diff">+2,180</span>读取 app/build.gradle.kts <span class="faint">tool result</span></div></td><td class="tok">2,180</td></tr>
+                  <tr><td class="pos">4827</td><td><div class="txt"><b>AGENTS.md</b> · 项目约定与构建命令 <span class="faint">injected</span></div></td><td class="tok">1,376</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h3>上下文事件</h3><span class="meta">24 次 compaction · 2 次模型切换</span></div>
+        <div class="card-b">
+          <div class="events">
+            <div class="ev"><span class="at">R19 · S2</span><span class="kind"><i style="background:#ef4444"></i>压缩</span><span class="desc">上下文 448,590 → 90,200 · 丢掉旧窗口，保留 checkpoint</span><span class="d">−358,390</span></div>
+            <div class="ev"><span class="at">R21 · S1</span><span class="kind"><i style="background:#8b5cf6"></i>模型切换</span><span class="desc">gpt-6.1-sol → gpt-6-pro</span><span class="d">—</span></div>
+            <div class="ev"><span class="at">R24 · S3</span><span class="kind"><i style="background:var(--skill)"></i>技能加载</span><span class="desc">office-xlsx · 按需注入 2.1k</span><span class="d">+2,100</span></div>
+            <div class="ev"><span class="at">R36 · S4</span><span class="kind"><i style="background:#ef4444"></i>压缩</span><span class="desc">上下文 431,020 → 88,400</span><span class="d">−342,620</span></div>
+            <div class="ev"><span class="at">R56 · S1</span><span class="kind"><i style="background:#f59e0b"></i>中断</span><span class="desc">turn_aborted · 用户取消</span><span class="d">—</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="note">这是一份 <b>布局复刻</b>，用于给 Codex 描述视觉与信息层级；数字为示意，不是 dsh-context 官方截图，也不代表 Codex rollout 能精确算出这些分类。真实实现中所有估算值都必须标注 estimate。</div>
+    </section>
+
+    <section id="view-insights" hidden>
+      <div class="kpi4">
+        <div class="card kcard"><div class="card-b"><div class="lbl">ACTIVE SESSIONS · 7D</div><div class="val">18</div><div class="delta"><b>+4</b> vs 前 7 天</div></div></div>
+        <div class="card kcard"><div class="card-b"><div class="lbl">BILLED TOKENS · 7D</div><div class="val">1.24B</div><div class="delta">cache 97.8%</div></div></div>
+        <div class="card kcard"><div class="card-b"><div class="lbl">EST. COST · 7D</div><div class="val">$21.60</div><div class="delta">按 models.dev 列表价</div></div></div>
+        <div class="card kcard"><div class="card-b"><div class="lbl">TOOL RUNS · 7D</div><div class="val">9,412</div><div class="delta">exec 占 76%</div></div></div>
+      </div>
+
+      <div class="insights">
+        <div class="card">
+          <div class="card-h"><h3>最近 7 天用量</h3><span class="meta">billed tokens / 估算成本</span></div>
+          <div class="card-b">
+            <div class="bars7">
+              <div class="col"><div class="grp"><div class="b" style="height:42%"></div><div class="b c" style="height:28%"></div></div><div class="lb">11-30</div></div>
+              <div class="col"><div class="grp"><div class="b" style="height:66%"></div><div class="b c" style="height:40%"></div></div><div class="lb">12-01</div></div>
+              <div class="col"><div class="grp"><div class="b" style="height:38%"></div><div class="b c" style="height:22%"></div></div><div class="lb">12-02</div></div>
+              <div class="col"><div class="grp"><div class="b" style="height:84%"></div><div class="b c" style="height:52%"></div></div><div class="lb">12-03</div></div>
+              <div class="col"><div class="grp"><div class="b" style="height:58%"></div><div class="b c" style="height:34%"></div></div><div class="lb">12-04</div></div>
+              <div class="col"><div class="grp"><div class="b" style="height:96%"></div><div class="b c" style="height:62%"></div></div><div class="lb">12-05</div></div>
+              <div class="col"><div class="grp"><div class="b" style="height:48%"></div><div class="b c" style="height:26%"></div></div><div class="lb">12-06</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>活动热力图</h3><span class="meta">最近 8 周</span></div>
+          <div class="card-b">
+            <div class="heat" id="heat"></div>
+            <div class="insight-note"><b>颜色越深</b> = 当日 billed tokens 越多；点击某天可筛选下方会话。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="insights">
+        <div class="card">
+          <div class="card-h"><h3>上下文构成</h3><span class="meta">按 billed 类别</span></div>
+          <div class="card-b">
+            <div class="ring-wrap">
+              <div class="ring"><div class="mid"><div><b>1.24B</b><span>7D tokens</span></div></div></div>
+              <div style="flex:1">
+                <div class="rows">
+                  <div class="row"><i style="background:var(--sys)"></i><span class="nm">System Prompt</span><span class="val">2.4%</span><span class="pct">29.8M</span></div>
+                  <div class="row"><i style="background:var(--tools)"></i><span class="nm">Tool Schemas</span><span class="val">6.7%</span><span class="pct">83.1M</span></div>
+                  <div class="row"><i style="background:var(--user)"></i><span class="nm">User Messages</span><span class="val">2.8%</span><span class="pct">34.7M</span></div>
+                  <div class="row"><i style="background:var(--inject)"></i><span class="nm">Injected</span><span class="val">2.0%</span><span class="pct">24.8M</span></div>
+                  <div class="row"><i style="background:var(--assistant)"></i><span class="nm">Assistant</span><span class="val">21.5%</span><span class="pct">266.6M</span></div>
+                  <div class="row"><i style="background:var(--tool)"></i><span class="nm">Tool Results</span><span class="val">62.2%</span><span class="pct">771.3M</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>Skill 加载 / 工具调用</h3><span class="meta">7D</span></div>
+          <div class="card-b">
+            <div class="rows">
+              <div class="row"><i style="background:var(--skill)"></i><span class="nm">office-xlsx</span><span class="val">12</span><span class="pct">加载</span></div>
+              <div class="row"><i style="background:var(--skill)"></i><span class="nm">office-docx</span><span class="val">7</span><span class="pct">加载</span></div>
+              <div class="row"><i style="background:var(--tool)"></i><span class="nm">exec</span><span class="val">7,152</span><span class="pct">运行</span></div>
+              <div class="row"><i style="background:var(--tool)"></i><span class="nm">wait</span><span class="val">1,204</span><span class="pct">运行</span></div>
+              <div class="row"><i style="background:var(--tool)"></i><span class="nm">send_message_to_user_async</span><span class="val">64</span><span class="pct">运行</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h3>会话</h3><span class="meta">按最近活动 · 18 个</span></div>
+        <div class="card-b">
+          <div class="sess">
+            <div class="scard card" style="box-shadow:none">
+              <div class="card-b">
+                <div class="top"><div class="mini-ring"></div><div style="min-width:0"><div class="t">iRead · 安卓小说阅读器</div><div class="p">codex_sub · gpt-6.1-sol</div></div></div>
+                <div class="stat"><span>tokens</span><b>758.6M</b></div>
+                <div class="stat"><span>turns</span><b>136</b></div>
+                <div class="stat"><span>compactions</span><b>24</b></div>
+              </div>
+            </div>
+            <div class="scard card" style="box-shadow:none">
+              <div class="card-b">
+                <div class="top"><div class="mini-ring"></div><div style="min-width:0"><div class="t">本周工作台</div><div class="p">hermes · gpt-6-pro</div></div></div>
+                <div class="stat"><span>tokens</span><b>201.4M</b></div>
+                <div class="stat"><span>turns</span><b>48</b></div>
+                <div class="stat"><span>compactions</span><b>6</b></div>
+              </div>
+            </div>
+            <div class="scard card" style="box-shadow:none">
+              <div class="card-b">
+                <div class="top"><div class="mini-ring"></div><div style="min-width:0"><div class="t">插件调试</div><div class="p">dsh · gpt-6.1-sol</div></div></div>
+                <div class="stat"><span>tokens</span><b>96.2M</b></div>
+                <div class="stat"><span>turns</span><b>22</b></div>
+                <div class="stat"><span>compactions</span><b>3</b></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="note">Insights 页的关键不是单个会话，而是“跨会话”：KPI、7 天用量、8 周热力图、聚合构成、可筛选的 session cards。Codex 侧如果只做单会话，可先不做这一页。</div>
+    </section>
+  </main>
+</div>
+
+<script>
+(function(){
+  var root=document.documentElement;
+  var themeBtn=document.getElementById('themeBtn');
+  themeBtn.addEventListener('click',function(){
+    root.setAttribute('data-theme',root.getAttribute('data-theme')==='light'?'dark':'light');
+  });
+  var seg=document.getElementById('viewSeg').querySelectorAll('button');
+  function show(name){
+    document.getElementById('view-context').hidden=name!=='context';
+    document.getElementById('view-insights').hidden=name!=='insights';
+    seg.forEach(function(b){b.classList.toggle('on',b.dataset.view===name);});
+    document.querySelectorAll('.tab').forEach(function(t,i){
+      t.classList.toggle('on',(name==='insights'&&i===2)||(name==='context'&&i===0)||(name==='fleet'&&i===1));
+    });
+  }
+  seg.forEach(function(b){b.addEventListener('click',function(){show(b.dataset.view);});});
+  var qs=new URLSearchParams(location.search);
+  show(qs.get('view')==='insights'?'insights':'context');
+
+  var tl=document.getElementById('timeline');
+  var W=475000, n=56, vals=[], v=28000;
+  for(var i=0;i<n;i++){
+    v += 7000 + 3000*Math.sin(i/2.1);
+    if(i===17){ v=448590; }
+    if(i===18||i===35){ v=90000; }
+    if(i===34){ v=431020; }
+    if(i===55){ v=448590; }
+    vals.push(Math.min(v,448590));
+  }
+  var flags={18:['c','压缩'],20:['m','模型'],35:['c','压缩'],41:['a','中断']};
+  var shares=[[.049,'--sys'],[.067,'--tools'],[.028,'--user'],[.02,'--inject'],[.215,'--assistant'],[.62,'--tool']];
+  var maxPct=0;
+  vals.forEach(function(vv,i){
+    var bar=document.createElement('div'); bar.className='tl-bar'+(i===42?' on':'');
+    var totalPct=Math.max(2,Math.min(100,vv/W*100));
+    bar.style.height='100%';
+    var stack=document.createElement('div'); stack.className='tl-stack'; stack.style.height=totalPct+'%';
+    shares.forEach(function(sh){
+      var s=document.createElement('div'); s.className='s';
+      s.style.height=(sh[0]*100)+'%';
+      s.style.background='var('+sh[1]+')';
+      stack.appendChild(s);
+    });
+    bar.appendChild(stack);
+    if(flags[i]){
+      var f=document.createElement('span'); f.className='flag '+flags[i][0]; f.title=flags[i][1];
+      f.style.bottom=totalPct+'%'; f.style.marginBottom='2px'; f.textContent='▾';
+      bar.appendChild(f);
+    }
+    bar.title='R'+(i+1)+' · 峰值 '+Math.round(vv).toLocaleString()+' tokens';
+    tl.appendChild(bar);
+  });
+  for(var g=1;g<5;g++){
+    var gl=document.createElement('div'); gl.className='gl'; gl.style.bottom=(g*25)+'%';
+    var lab=document.createElement('span'); lab.textContent=Math.round(W*g/4/1000)+'k';
+    gl.appendChild(lab); tl.appendChild(gl);
+  }
+
+  var heat=document.getElementById('heat');
+  for(var h=0;h<56;h++){
+    var c=document.createElement('i');
+    var a=(Math.sin(h*1.7)+1)/2;
+    c.style.opacity=(0.12+a*0.88).toFixed(2);
+    c.style.background='color-mix(in srgb, var(--accent) '+(10+Math.round(a*70))+'%, var(--panel2))';
+    heat.appendChild(c);
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+{
+  "name": "codex-context-lite",
+  "version": "0.6.6",
+  "description": "Local Codex session Insights, request timelines and live activity with offline reports.",
+  "mcpServers": "./.mcp.json",
+  "requires_local_executor": true,
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Codex Context Lite",
+    "shortDescription": "会话汇总、项目与工具排行、实时上下文和离线报告",
+    "longDescription": "Read local rollout JSONL in a native MCP Apps chat panel, with incremental updates and offline HTML export. Local stdio MCP; Python 3.9+ standard library only; no API key, HTTP service, remote service, or background hook.",
+    "category": "Productivity",
+    "capabilities": ["Read", "Write"],
+    "defaultPrompt": [
+      "打开 Context 原生面板，实时查看当前聊天的上下文使用情况。",
+      "分析最近一个 Codex 会话的上下文使用情况，生成离线 HTML 报告。",
+      "分析我指定的 rollout 文件，检查 token、工具调用和压缩事件。"
+    ]
+  }
+}

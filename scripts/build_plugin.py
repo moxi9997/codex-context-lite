@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Build an offline local marketplace with an explicit, private-data-free allowlist."""
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+MARKETPLACE = 'codex-context-lite-local'
+FILES = (
+    '.codex-plugin/plugin.json', '.mcp.json',
+    'codex_context_lite.py', 'codex_context_mcp.py',
+    'cclite/__init__.py', 'cclite/cli.py', 'cclite/parser.py', 'cclite/speed.py', 'cclite/residency.py', 'cclite/report.py', 'cclite/report.html',
+    'cclite/report.css', 'cclite/report.js', 'cclite/activity.py', 'cclite/activity.js', 'cclite/retries.py',
+    'cclite/snippet.py', 'cclite/snippet.html', 'cclite/snippet.js',
+    'cclite/live.py', 'cclite/mcp.py', 'cclite/panel.js', 'cclite/insights.py', 'cclite/insights.js', 'cclite/lookup.py',
+    'skills/context-report/SKILL.md', 'skills/context-report/agents/openai.yaml',
+    'skills/context-report/scripts/run_report.py',
+)
+
+
+def build(out_dir, platform=None):
+    platform = platform or ('windows' if sys.platform == 'win32' else 'macos')
+    if platform not in ('macos', 'windows'):
+        raise ValueError('platform must be macos or windows')
+    out_dir = Path(out_dir).expanduser().resolve()
+    homes = [Path(os.environ.get('CODEX_HOME') or Path.home() / '.codex').expanduser().resolve(), (Path.home() / '.codex').resolve()]
+    if any(out_dir == home or home in out_dir.parents for home in homes):
+        raise ValueError('Plugin build output must not be inside Codex home')
+    out_dir.mkdir(parents=True, exist_ok=True)
+    manifest = json.loads((ROOT / '.codex-plugin' / 'plugin.json').read_text(encoding='utf-8'))
+    bundle_name = 'codex-context-lite-marketplace'
+    archive = out_dir / ('codex-context-lite-plugin-' + manifest['version'] + '-' + platform + '.zip')
+    with tempfile.TemporaryDirectory(prefix='context-plugin-build-') as tmp:
+        base = Path(tmp) / bundle_name
+        plugin = base / 'plugins' / manifest['name']
+        for name in FILES:
+            source = ROOT / Path(name)
+            if source.is_symlink() or not source.is_file():
+                raise ValueError('Expected regular source file: ' + name)
+            target = plugin / Path(name)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+        config = {'mcpServers': {'context-lite': {
+            'command': 'py' if platform == 'windows' else 'python3',
+            'args': (['-3'] if platform == 'windows' else []) + ['-B', 'codex_context_mcp.py'],
+            'cwd': '.',
+            'env_vars': ['CODEX_HOME'],
+        }}}
+        with (plugin / '.mcp.json').open('w', encoding='utf-8', newline='\n') as stream:
+            stream.write(json.dumps(config, indent=2) + '\n')
+        market = base / '.agents' / 'plugins'
+        market.mkdir(parents=True)
+        (market / 'marketplace.json').write_text(json.dumps({
+            'name': MARKETPLACE,
+            'owner': {'name': 'Local'},
+            'plugins': [{'name': manifest['name'], 'source': './' + (Path('plugins') / manifest['name']).as_posix(),
+                         'description': manifest['description']}],
+        }, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+        shutil.copyfile(ROOT / 'PLUGIN.md', base / 'INSTALL.md')
+        # Only the declared build files are copied; never walk the user's repo.
+        for source in sorted(base.rglob('*')):
+            if source.is_file():
+                target = out_dir / bundle_name / source.relative_to(base)
+                if out_dir not in target.resolve().parents:
+                    raise ValueError('Build path escapes output directory: ' + str(target))
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if target.is_symlink():
+                    raise ValueError('Refusing to overwrite symlink: ' + str(target))
+                with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as stream:
+                    staged = Path(stream.name)
+                    stream.write(source.read_bytes())
+                os.replace(staged, target)
+        if archive.is_symlink() or out_dir not in archive.resolve().parents:
+            raise ValueError('Unsafe archive destination')
+        with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED) as z:
+            for source in sorted(base.rglob('*')):
+                if source.is_file():
+                    z.write(source, arcname=(Path(bundle_name) / source.relative_to(base)).as_posix())
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    archive.with_suffix('.zip.sha256').write_text(digest + '  ' + archive.name + '\n', encoding='utf-8')
+    return {'platform': platform, 'marketplace': str(out_dir / bundle_name), 'archive': str(archive), 'sha256': digest}
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--out-dir', type=Path, default=ROOT / 'dist')
+    parser.add_argument('--platform', choices=['macos', 'windows'])
+    args = parser.parse_args()
+    print(json.dumps(build(args.out_dir, args.platform), ensure_ascii=False, indent=2))
+
+
+if __name__ == '__main__':
+    main()

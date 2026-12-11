@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "codex-context-lite"
+version = "0.6.6"
+description = "Offline, read-only Codex rollout context reports"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.scripts]
+codex-context-lite = "cclite.cli:main"
+codex-context-mcp = "cclite.mcp:main"
+
+[tool.setuptools]
+packages = ["cclite"]
+
+[tool.setuptools.package-data]
+cclite = ["report.html", "report.css", "report.js", "snippet.html", "snippet.js", "activity.js", "panel.js", "insights.js"]

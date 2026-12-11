@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "context-lite": {
+      "command": "python3",
+      "args": ["-B", "codex_context_mcp.py"],
+      "cwd": ".",
+      "env_vars": ["CODEX_HOME"]
+    }
+  }
+}

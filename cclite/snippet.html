@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>脱敏诊断片段 · Codex Context Lite</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f7f9;--card:#fff;--line:#dbe0e8;--fg:#191d26;--sub:#505b70;--accent:#4746ad;--sel:#eeedff}
+@media(prefers-color-scheme:dark){:root{--bg:#101216;--card:#181b22;--line:#343945;--fg:#e9ecf2;--sub:#aab4c6;--accent:#b1b6ff;--sel:#2b2e4d}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:900px;margin:0 auto;padding:clamp(14px,3vw,36px)}header,section{margin-bottom:16px}
+h1{font-size:clamp(1.5rem,4vw,2rem);margin:0}h2{font-size:1.15rem;margin:0}p{margin:.4em 0}
+.muted,footer{color:var(--sub)}section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+a{color:var(--accent);text-underline-offset:3px}button{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:5px 10px}
+a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}button:disabled{opacity:.5}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:6px 9px;text-align:right;border-bottom:1px solid var(--line)}th{font-weight:550}
+th:first-child,td:first-child{text-align:left}thead th{color:var(--sub);font-size:.87rem}tr[aria-current=true]{background:var(--sel)}
+.actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:.7em 0 0}footer{font-size:.88rem}#readingTitle:focus{outline:none}
+</style>
+</head>
+<body><main>
+  <header><h1>脱敏诊断片段</h1><p id="scope"></p><nav class="actions" aria-label="定位原始选点"><a id="targetLink"></a><a id="baseLink" hidden></a></nav><p id="missingAnchor" role="status" hidden></p></header>
+  <noscript>请启用 JavaScript 以查看片段中的请求读数。</noscript>
+  <section aria-labelledby="readingTitle"><h2 id="readingTitle" tabindex="-1"></h2>
+    <p id="position" class="muted"></p><p id="flags"></p>
+    <div class="scroll"><table><thead><tr><th scope="col">计量指标</th><th scope="col" id="baseColumn">对照 A</th><th scope="col" id="currentColumn">当前读数</th><th scope="col">相对 A 的变化</th></tr></thead><tbody id="readings"></tbody></table></div>
+  </section>
+  <section aria-labelledby="rangeTitle"><h2 id="rangeTitle">范围内请求</h2>
+    <div class="scroll"><table><thead><tr><th scope="col">请求</th><th scope="col">相对时间</th><th scope="col">输入 Token</th><th scope="col">窗口占用</th><th scope="col">快照行</th></tr></thead><tbody id="requests"></tbody></table></div>
+    <nav class="actions" aria-label="请求分页"><button id="previous" type="button">上一页</button><span id="page"></span><button id="next" type="button">下一页</button></nav>
+  </section>
+  <footer>R 是导出时的请求编号，L 是原报告的逻辑行号。时间以范围内首个有时间戳的请求为零点。模型按片段内出现顺序编号。缺少计量时显示「—」。</footer>
+</main>
+<script id="snippetData" type="application/json">__SNIPPET_DATA__</script>
+<script>
+(() => {
+  'use strict';
+  const data = JSON.parse(document.getElementById('snippetData').textContent);
+  const el = id => document.getElementById(id);
+  const rows = new Map(data.rows.map(row => [row.step, row]));
+  const range = data.rows.filter(r => r.step >= data.first && r.step <= data.last);
+  const flags = ['压缩','模型切换','中止','技能注入','聊天设置'];
+  const base = rows.get(data.base);
+  const size = 40;
+  let current = data.target, page = 0;
+  const number = new Intl.NumberFormat('zh-CN', {maximumFractionDigits:2});
+  const fmt = n => n == null ? '—' : number.format(n);
+  const mark = (name, n) => n == null ? '—' : name + n;
+  const elapsed = n => n == null ? '—' : (n > 0 ? '+' : '') + (n / 1000).toLocaleString('zh-CN', {maximumFractionDigits:3}) + ' s';
+  const occupancy = r => r?.input != null && r.window > 0 ? 100 * r.input / r.window : null;
+  const cell = (tag, value) => { const e = document.createElement(tag); e.textContent = value; return e; };
+  function link(node, step, label) {
+    node.href = '#r-' + step;
+    node.textContent = label;
+    node.onclick = () => { if (location.hash === node.hash) locate(); };
+  }
+  link(el('targetLink'), data.target, '选中 B · R' + data.target);
+  if (base) { el('baseLink').hidden = false; link(el('baseLink'), base.step, '对照 A · R' + base.step); }
+  el('scope').textContent = 'R' + data.first + '–R' + data.last + ' · ' + fmt(range.length) + ' 个范围内请求 · 首末相对时间 ' +
+    elapsed(range[0].ms) + ' → ' + elapsed(range[range.length - 1].ms) +
+    (rows.size > range.length ? ' · 另含 ' + (rows.size - range.length) + ' 个范围外选点' : '');
+  function showRange() {
+    const count = Math.ceil(range.length / size);
+    el('page').textContent = (page + 1) + ' / ' + count;
+    el('previous').disabled = !page;
+    el('next').disabled = page + 1 >= count;
+    const body = el('requests');
+    body.replaceChildren();
+    for (const r of range.slice(page * size, (page + 1) * size)) {
+      const tr = document.createElement('tr');
+      const label = document.createElement('th'), a = document.createElement('a');
+      label.scope = 'row';
+      link(a, r.step, 'R' + r.step + (r.step === data.target ? ' · B' : r.step === data.base ? ' · A' : ''));
+      label.append(a); tr.append(label);
+      if (r.step === current) tr.setAttribute('aria-current', 'true');
+      const used = occupancy(r);
+      for (const text of [elapsed(r.ms), fmt(r.input), used == null ? '—' : fmt(used) + '%', mark('L',r.snapshot)]) tr.append(cell('td', text));
+      body.append(tr);
+    }
+  }
+  function locate() {
+    const matched = /^#r-([1-9]\d*)$/.exec(location.hash);
+    const linked = matched ? rows.get(Number(matched[1])) : null;
+    el('missingAnchor').hidden = !location.hash || Boolean(linked);
+    el('missingAnchor').textContent = el('missingAnchor').hidden ? '' : '此定位点未收录，已回到选中请求 R' + data.target + '。';
+    const r = linked || rows.get(data.target);
+    current = r.step;
+    page = Math.floor((Math.max(data.first, Math.min(data.last, current)) - data.first) / size);
+    el('readingTitle').textContent = '请求 R' + current + (current === data.target ? ' · 选中 B' : current === data.base ? ' · 对照 A' : '');
+    el('baseColumn').textContent = base ? '对照 A · R' + base.step : '对照 A';
+    el('currentColumn').textContent = 'R' + current;
+    el('position').textContent = '快照 ' + mark('L',r.snapshot) + ' · 请求记录 ' + mark('L',r.line) + ' · 计量 ' + mark('L',r.meter) +
+      ' · 模型 ' + mark('M',r.model) + ' · ' + elapsed(r.ms) + (r.compact ? ' · 压缩请求' : '');
+    el('flags').textContent = data.events.filter(e => e[0] === current).map(e => {
+      const selected = e[1] === data.event_line;
+      const pending = selected && e[2] === 0 && r.snapshot != null && r.snapshot < e[1];
+      return (selected ? '选中事件 · ' : '') + flags[e[2]] + ' L' + e[1] + (pending ? '（仅有压缩前读数）' : '');
+    }).join('　');
+    const metrics = [['输入 Token','input'],['其中已缓存','cached'],['输出 Token','output'],['其中推理输出','reasoning'],['上下文窗口','window'],['窗口占用','percent']];
+    const body = el('readings'); body.replaceChildren();
+    for (const [label,key] of metrics) {
+      const percent = key === 'percent';
+      const a = percent ? occupancy(base) : base?.[key], b = percent ? occupancy(r) : r[key];
+      const render = n => fmt(n) + (percent && n != null ? '%' : '');
+      const delta = a == null || b == null ? null : b - a;
+      const tr = document.createElement('tr'), th = cell('th',label); th.scope = 'row';
+      tr.append(th,cell('td',render(a)),cell('td',render(b)),cell('td',delta == null ? '—' : (delta > 0 ? '+' : '') + fmt(delta) + (percent ? ' 个百分点' : '')));
+      body.append(tr);
+    }
+    showRange();
+    el('readingTitle').focus({preventScroll:true});
+    window.scrollTo(0,0);
+  }
+  el('previous').onclick = () => { page--; showRange(); };
+  el('next').onclick = () => { page++; showRange(); };
+  window.addEventListener('hashchange', locate);
+  locate();
+})();
+</script></body></html>

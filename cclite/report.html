@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-version="__REPORT_VERSION__" data-entrypoint="__PANEL_ENTRYPOINT__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Context · Codex Context Lite</title>
+<style>
+__REPORT_STYLES__
+</style>
+</head>
+<body>
+<main>
+  <header class="report-header">
+    <div class="title-row" id="reportTitleRow">
+      <div class="title-copy">
+        <h1 id="reportHeading">Context</h1>
+        <p class="sub" id="sessionTitle"></p>
+      </div>
+      <button id="theme" type="button" aria-label="切换主题">切换主题</button>
+      <button id="backToInsights" type="button" hidden>← 返回会话汇总</button>
+      <div id="insightsControls" class="insights-controls" hidden>
+        <label id="insightsRangeControl">计量日期 <select id="insightsRange">
+          <option value="">全部时间</option><option value="1">今天</option>
+          <option value="7">最近 7 天</option><option value="30">最近 30 天</option>
+        </select></label>
+        <button id="insightsDayReset" type="button" hidden></button>
+      </div>
+    </div>
+    <div id="liveSlot" hidden></div>
+    <div class="activity-strip" aria-label="会话摘要">
+      <div class="activity-stat" title="实时流中最近一条活动的 JSONL 行号">
+        <span>最新活动</span><strong id="activityLatest">—</strong>
+      </div>
+      <div class="activity-stat">
+        <span id="activityTimeLabel">最近活动</span><strong id="activityTime">—</strong>
+      </div>
+      <div class="activity-stat occupancy" title="最后一次计量的输入 token 与上下文窗口">
+        <span>窗口占用</span><strong id="activityWindow">—</strong>
+        <button type="button" id="windowCrossing" class="history-link" hidden></button>
+      </div>
+      <div class="activity-stat" id="outputSpeedCard">
+        <span>输出速度</span><strong id="activityOutputSpeed">—</strong><small id="outputSpeedSource"></small>
+      </div>
+      <div class="activity-stat failure-stat" id="failureSummary">
+        <button id="activityTurnFailuresCard" type="button"><span id="failureScopeLabel">本轮失败</span><strong id="activityTurnFailures">—</strong></button>
+        <button id="activityFailuresCard" type="button" title="定位全会话最近一次失败">累计 <b id="activityFailures">0</b></button>
+        <button id="newFailures" type="button" class="history-link" hidden></button>
+      </div>
+    </div>
+  </header>
+  <div class="report-tabs" role="tablist" aria-label="会话视图">
+    <button type="button" id="activityTab" role="tab" aria-selected="false" aria-controls="activityView" tabindex="-1">实时流</button>
+    <button type="button" id="overviewTab" role="tab" aria-selected="true" aria-controls="overviewView">概览</button>
+    <button type="button" id="timelineTab" role="tab" aria-selected="false" aria-controls="timelineCard" tabindex="-1">时间线</button>
+    <button type="button" id="browserTab" role="tab" aria-selected="false" aria-controls="browserCard" tabindex="-1">浏览器</button>
+    <button type="button" id="eventsTab" role="tab" aria-selected="false" aria-controls="eventsCard" tabindex="-1">事件</button>
+  </div>
+  <noscript>启用 JavaScript 以查看报告，或用 CLI 的 --json / --md 导出。</noscript>
+  <p id="viewLoading" class="small" role="status" hidden></p>
+  <section id="activityView" role="tabpanel" aria-labelledby="activityTab" tabindex="0" hidden>
+    <button type="button" id="returnSlowTurn" class="diagnostic-link" hidden>← 返回慢轮次</button>
+    <button type="button" id="returnHistory" class="diagnostic-link" hidden>← 返回历史记录</button>
+    <section class="card retry-panel" id="retryPanel" aria-labelledby="retryTitle" hidden>
+      <div class="head"><h2 id="retryTitle" tabindex="-1">失败与重试</h2><button type="button" id="closeRetries">返回失败记录</button></div>
+      <div class="body">
+        <code class="activity-command" id="retryCommand"></code><p class="small" id="retryCwd"></p>
+        <p id="retryStatus" role="status"></p>
+        <button type="button" id="firstRetrySuccess" class="history-link" hidden></button>
+        <ol id="retryRows" aria-label="按结果写入顺序，从新到旧"></ol>
+        <div class="toolbar"><button type="button" id="retryPrev" hidden>较新</button><button type="button" id="retryNext" hidden>更早</button></div>
+        <section id="retryEvidence" hidden><h3 id="retryEvidenceTitle" tabindex="-1"></h3><div id="retryEvidenceBody"></div></section>
+      </div>
+    </section>
+    <section class="card pending-tools" id="pendingTools" aria-labelledby="pendingTitle" hidden>
+      <div class="head"><h2 id="pendingTitle">正在等什么</h2><span id="pendingScope" class="meta"></span></div>
+      <ul id="pendingCalls"></ul>
+    </section>
+    <details class="tool-history" id="toolHistory">
+      <summary>命令与文件历史</summary>
+      <div class="history-controls">
+        <label>按 <select id="historyGroup"><option value="program">程序</option><option value="file">文件</option></select></label>
+        <input type="search" id="historySearch" aria-label="筛选程序或文件" placeholder="筛选名称或路径" maxlength="128">
+      </div>
+      <div id="historyGroups" class="history-groups"></div>
+      <div class="history-controls"><small id="historyCount" role="status"></small>
+        <button type="button" id="groupPrev" hidden>上一页</button><button type="button" id="groupNext" hidden>下一页</button>
+      </div>
+    </details>
+    <div id="subjectBar" class="history-controls" hidden>
+      <strong id="subjectLabel"></strong><button type="button" id="clearSubject">清除筛选</button>
+    </div>
+    <div class="activity-controls">
+      <div class="activity-filters" id="activityFilters" aria-label="活动类型">
+        <button type="button" data-filter="all" aria-pressed="true">全部</button>
+        <button type="button" data-filter="tool" aria-pressed="false">工具</button>
+        <button type="button" data-filter="failure" aria-pressed="false">失败</button>
+        <button type="button" data-filter="model" aria-pressed="false">模型</button>
+        <button type="button" data-filter="user" aria-pressed="false">用户</button>
+        <button type="button" data-filter="system" aria-pressed="false">系统</button>
+      </div>
+      <input type="search" id="activitySearch" aria-label="搜索实时流" placeholder="搜索命令、报错或 #行号" maxlength="128">
+    </div>
+    <div class="activity-pagebar">
+      <label id="retryFilterLabel" class="small" hidden>后续执行
+        <select id="retryFilter"><option value="">全部失败</option><option value="succeeded">后续曾成功</option>
+          <option value="retried">已重试，未见成功</option><option value="unseen">未见可确认重试</option></select>
+      </label>
+      <span id="activityStatus" class="small" role="status" tabindex="-1"></span>
+      <div class="toolbar">
+        <button type="button" id="activityNewest" hidden>回到最新</button>
+        <button type="button" id="activityUnread" aria-live="polite" hidden></button>
+        <button type="button" id="activityPrev" disabled>较新</button>
+        <button type="button" id="activityNext" disabled>更早</button>
+      </div>
+    </div>
+    <ol id="activityRows" class="activity-list" aria-label="活动记录"></ol>
+  </section>
+  <section id="insightsView" hidden>
+    <div class="insights-scope-row">
+      <label class="meta">项目 <select id="insightsProject" aria-label="筛选项目"><option value="">全部项目</option></select></label>
+      <p id="insightsScope" class="meta"></p>
+    </div>
+    <div id="insightsKpis" class="insights-kpis"></div>
+    <div class="grid2 insights-trends" id="insightsTrends">
+      <section class="card">
+        <div class="head">
+          <div class="title-group"><h2>7 天用量</h2>
+            <select id="insightsMetric" aria-label="趋势图和热力图的 Token 指标">
+              <option value="tokens">处理 Token</option><option value="uncached_input_tokens">未缓存输入</option>
+              <option value="cached_input_tokens">缓存输入</option><option value="output_tokens">输出 Token</option>
+            </select>
+          </div>
+          <span class="meta" id="insightsTrendRange"></span>
+        </div>
+        <div class="body insights-trend-body">
+          <div id="insightsTrendScale" class="meta insights-trend-scale" aria-hidden="true"></div>
+          <div class="insights-bars" id="insightsBars" role="group" aria-label="每日用量"></div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="head"><h2>活动热力图</h2><span class="meta" id="insightsHeatMetric"></span></div>
+        <div class="body insights-calendar">
+          <div class="insights-heat" id="insightsHeat" role="group" aria-label="八周每日用量"></div>
+          <div class="insights-calendar-footer meta">
+            <div class="insights-heat-legend" aria-hidden="true"><span>少</span><i></i><i></i><i></i><span>多</span></div>
+            <span id="insightsDayHint" title="方向键移动日期，Enter 筛选，Home 和 End 跳到首末日期" hidden>点击日期筛选</span>
+          </div>
+        </div>
+      </section>
+    </div>
+    <details class="card period-comparison" id="insightsPeriods" hidden>
+      <summary><strong>两周对比</strong><span class="meta" id="periodRange"></span></summary>
+      <div class="body">
+        <div class="table-scroll"><table><thead><tr><th>已记录指标</th><th id="periodBefore"></th><th id="periodNow"></th><th>变化</th></tr></thead>
+          <tbody id="periodMetrics"></tbody></table></div>
+        <p class="meta" id="periodCoverage"></p>
+        <h3>未缓存输入变化最大的会话</h3>
+        <ol class="period-chats" id="periodChanges"></ol>
+      </div>
+    </details>
+    <section class="card" id="insightsSessionCard">
+      <div class="head">
+        <div class="seg" role="group" aria-label="会话与用量排行" id="insightsListModes">
+          <button type="button" data-mode="sessions" aria-pressed="true">会话 <span id="insightsSessionCount"></span></button>
+          <button type="button" data-mode="projects" aria-pressed="false">项目排行</button>
+          <button type="button" data-mode="tools" aria-pressed="false">工具排行</button>
+          <button type="button" data-mode="models" aria-pressed="false">模型用量</button>
+          <button type="button" data-mode="activity" id="lookupMode" aria-pressed="false" hidden>日志搜索</button>
+        </div>
+        <div class="toolbar insights-session-controls">
+          <input id="insightsSearch" type="search" placeholder="搜索标题、项目或模型" aria-label="搜索会话" maxlength="128">
+          <select id="insightsSort" aria-label="会话排序">
+            <option value="activity">最近活动</option><option value="tokens">Token 用量</option>
+            <option value="occupancy">最高窗口占用</option>
+            <option value="calls" hidden disabled>所选工具调用次数</option>
+          </select>
+        </div>
+      </div>
+      <div class="insights-list-filter" id="insightsToolFilter" hidden>
+        <button type="button" id="insightsClearTool"></button><span class="meta" id="insightsMatchTotal"></span>
+      </div>
+      <details class="program-breakdown" id="insightsPrograms" hidden>
+        <summary>展开程序明细</summary>
+        <p class="meta">按已记录的命令执行统计。一条复合命令可涉及多个程序，失败按整条命令计。</p>
+        <div id="programRows"></div>
+      </details>
+      <div id="insightsSessionColumns" class="meta insights-session-columns" aria-hidden="true">
+        <span>标题、项目和模型</span><span>用量（Token）</span><span>最高窗口占用</span><span id="insightsCountType">轮次 / 压缩</span><span>活动日期</span>
+      </div>
+      <div id="insightsRankColumns" class="meta insights-rank-columns" aria-hidden="true" hidden></div>
+      <p id="modelUsageNote" class="meta" hidden>用量按普通请求统计。回复速度按已计量正文的总 Token 数除以这些消息的总时长，归入消息所在轮次的模型。</p>
+      <div id="insightsSessions" class="insights-sessions"></div>
+      <div id="lookupPane" class="body" hidden>
+        <div class="diagnostic-controls"><span id="lookupStatus" role="status" class="meta"></span>
+          <button id="lookupPrev" type="button" hidden>上一页</button><button id="lookupNext" type="button" hidden>下一页</button></div>
+        <div id="lookupHits"></div>
+      </div>
+      <div class="body" id="insightsMoreRow" hidden><button id="insightsMore" type="button">显示更多会话</button></div>
+    </section>
+    <div class="grid2 insights-details">
+      <section class="card">
+        <div class="head"><h2>Token 构成</h2><span class="meta" id="insightsCompositionCoverage"></span></div>
+        <div class="body" id="insightsComposition"></div>
+      </section>
+      <section class="card">
+        <div class="head"><h2>官方计量</h2><span class="meta" id="insightsMetered"></span></div>
+        <dl class="body insights-ledger" id="insightsTokens"></dl>
+      </section>
+    </div>
+    <p class="small" id="insightsNotes"></p>
+  </section>
+  <section id="overviewView" class="report-overview" role="tabpanel" aria-labelledby="overviewTab" tabindex="0">
+    <div class="grid3" id="stats">
+      <section class="card">
+        <div class="head"><h2>上下文统计</h2><span class="meta">本会话</span></div>
+        <div class="body">
+          <div class="kpis" id="kpis"></div>
+          <div class="small separator" id="countNote"></div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="head"><h2>Token 统计</h2><span class="meta" id="officialTag"></span></div>
+        <div class="body">
+          <div class="metric-title"><strong class="big" id="total"></strong><span class="small">tokens</span><span class="meta" id="tokenCache"></span></div>
+          <div class="metricbar" id="officialBar" aria-label="累计输入与输出"></div>
+          <div class="token-ledger" id="tokenRows"></div>
+          <details class="inline-details">
+            <summary>累计 input 的分类估算</summary>
+            <div class="estimate-note">≈ estimate · 估算值，非官方分类统计</div>
+            <div class="stack slim" id="categoryStack"></div>
+            <div class="legend compact" id="categoryLegend"></div>
+          </details>
+        </div>
+      </section>
+      <section class="card">
+        <div class="head"><h2>时间统计</h2><span class="meta">记录跨度</span></div>
+        <div class="body">
+          <div class="metric-title"><strong class="big" id="sessionDuration"></strong></div>
+          <div class="metricbar" id="timeBar" aria-label="已结束轮次覆盖的时间"></div>
+          <div class="time-axis" id="timeAxis"></div>
+          <div id="timeRows"></div>
+          <button type="button" class="diagnostic-link" id="showSlowTurns" aria-expanded="false" aria-controls="slowTurns">查看慢轮次</button>
+        </div>
+      </section>
+    </div>
+    <section class="card" id="slowTurns" aria-labelledby="slowHeading" hidden>
+      <div class="head"><h2 id="slowHeading">慢轮次</h2>
+        <label>排序 <select id="slowSort"><option value="duration_ms">轮次总耗时</option><option value="ttft_ms">首个 Token 耗时</option></select></label></div>
+      <div class="body"><div class="diagnostic-controls"><label>轮次 <select id="slowTurn"></select></label><span class="meta" id="ttftDistribution"></span></div>
+        <p id="slowReading"></p><div id="toolWaterfall" role="img" aria-label="工具运行区间"></div>
+        <div class="time-axis" id="toolTimeAxis" hidden></div>
+        <div id="longestTools" class="meta"></div></div>
+    </section>
+    <section class="card" id="currentCard">
+      <div class="head">
+        <h2>当前上下文</h2>
+        <span class="estimate-note">≈ estimate · 估算值，非官方分类统计</span>
+      </div>
+      <div class="body">
+        <div class="context-reading">
+          <strong class="big" id="currentPct"></strong>
+          <span class="small">窗口占用</span>
+          <span id="currentExact"></span>
+          <span class="meta reading-source" id="currentSource"></span>
+        </div>
+        <div class="stack" id="currentStack" aria-label="当前上下文组成"></div>
+        <div class="context-caption meta"><span>分类占已用输入</span><span id="windowRemaining"></span></div>
+        <div class="legend" id="currentLegend"></div>
+        <p class="pending-context small" id="pendingContext" hidden></p>
+        <div class="context-peak meta" id="contextPeak" hidden>
+          <button id="locatePeak" type="button">历史峰值</button><span id="peakReading"></span>
+        </div>
+      </div>
+    </section>
+    <section class="card" id="residencyCard" aria-labelledby="residencyTitle">
+      <div class="head"><h2 id="residencyTitle" tabindex="-1">工具输出驻留排行</h2>
+        <span class="estimate-note">≈ estimate · 估算值，非官方分类统计</span></div>
+      <div class="body">
+        <p class="small residency-caption" id="residencyCoverage"></p>
+        <div class="table-scroll"><table>
+          <thead><tr><th scope="col">输出 / 单份大小</th><th scope="col" class="num">可见请求数</th>
+            <th scope="col" class="num">驻留量<small>Token × 请求</small></th><th scope="col">查看快照</th></tr></thead>
+          <tbody id="residencyRows"></tbody>
+        </table></div>
+      </div>
+    </section>
+    <div class="grid2">
+      <section class="card">
+        <div class="head"><h2>工具分布</h2><button type="button" id="browseToolHistory">按程序或文件查看</button></div>
+        <div class="body table-scroll">
+          <table>
+            <thead><tr><th scope="col">工具</th><th scope="col" class="num">调用</th><th scope="col" class="num">输出</th><th scope="col" class="num">计时</th><th scope="col" class="num">均值 / 秒</th><th scope="col" class="num">总计 / 秒</th></tr></thead>
+            <tbody id="toolRows"></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="card">
+        <div class="head"><h2>轮次回放</h2><input type="search" id="turnSearch" placeholder="搜索提问、轮次或模型" aria-label="筛选轮次"></div>
+        <div class="body table-scroll">
+          <table>
+            <thead><tr><th scope="col">提问 / 轮次</th><th scope="col">模型</th><th scope="col">起止</th><th scope="col" class="num">峰值 input</th><th scope="col" class="num">请求 / 工具</th><th scope="col">状态</th></tr></thead>
+            <tbody id="turnRows"></tbody>
+          </table>
+        </div>
+        <section id="turnReplay" class="body replay" aria-labelledby="replayTitle" hidden>
+          <div class="replay-head"><h3 id="replayTitle" tabindex="-1"></h3><button id="replayClose">返回轮次表</button></div>
+          <p class="small" id="replayStatus" role="status"></p>
+          <button id="replayRefresh" hidden>重新读取本轮</button>
+          <ol id="replayRows"></ol>
+          <button id="replayMore" hidden>继续回放</button>
+        </section>
+      </section>
+    </div>
+    <section class="card hide" id="promptCard">
+      <div class="head"><h2>本地 prompt-input 诊断</h2><span class="estimate-note">≈ estimate · 估算值，非官方分类统计</span></div>
+      <div class="body" id="promptBody"></div>
+    </section>
+    <details class="note">
+      <summary>数据口径、来源与诊断</summary>
+      <div id="limitations"></div>
+      <pre id="diagnostics"></pre>
+    </details>
+    <footer id="footer"></footer>
+  </section>
+  <section class="card" id="timelineCard" role="tabpanel" aria-labelledby="timelineTab" tabindex="0" hidden>
+    <button type="button" class="diagnostic-link" id="returnReplay" hidden>← 返回本轮回放</button>
+    <div class="head">
+      <h2>上下文时间线</h2>
+      <div class="toolbar" aria-label="时间线视图">
+        <div class="seg" role="group" aria-label="纵轴单位">
+          <button id="inputAxis" aria-pressed="true">输入 Token</button>
+          <button id="occupancyAxis" aria-pressed="false">窗口占用率</button>
+        </div>
+        <div class="seg" role="group" aria-label="计量粒度">
+          <button id="stepMode" aria-pressed="true">Step</button>
+          <button id="turnMode" aria-pressed="false">Turn</button>
+        </div>
+        <div class="seg" role="group" aria-label="计量模式">
+          <button id="totalMode" aria-pressed="true">Total</button>
+          <button id="deltaMode" aria-pressed="false">Delta</button>
+        </div>
+        <button id="overviewToggle" aria-pressed="true" title="显示可点击的会话总览">Overview</button>
+        <button id="adaptive" aria-pressed="true" title="按可见范围缩放纵轴，关闭后使用窗口大小">Adaptive</button>
+        <button type="button" id="timelineSnippet" disabled>导出脱敏片段</button>
+      </div>
+    </div>
+    <div class="body chart-body">
+      <div class="chart-meta">
+        <div id="eventLegend" class="event-legend" aria-label="事件旗标"></div>
+        <span class="estimate-note">分类 ≈ estimate · 估算值，非官方分类统计</span>
+      </div>
+      <svg id="timeline" class="timeline" role="img" aria-label="请求上下文时间线"></svg>
+      <svg id="overview" class="overview" role="img" aria-label="全会话总览，点击定位"></svg>
+      <div class="pan">
+        <button id="panPrev" aria-label="前一段">‹</button>
+        <input id="pan" type="range" min="0" max="0" value="0" aria-label="时间线起始请求">
+        <button id="panNext" aria-label="后一段">›</button>
+        <span class="small range-label" id="rangeLabel"></span>
+        <select id="windowSize" aria-label="每屏请求数" title="每屏请求数">
+          <option selected>60</option><option>120</option><option>240</option><option value="all">全部</option>
+        </select>
+      </div>
+      <div id="timelineLandmarks" class="timeline-landmarks" role="group" aria-label="定位关键请求" hidden>
+        <button type="button" id="timelinePeak"></button>
+        <button type="button" id="timelineOccupancyPeak"></button>
+        <button type="button" id="timelineGrowth"></button>
+      </div>
+      <div class="brief" id="brief"></div>
+      <details class="inline-details" id="cacheDiagnostics"><summary>请求缓存诊断</summary>
+        <div class="diagnostic-controls"><label>请求 <select id="cacheSort"><option value="amount">未缓存输入最多</option><option value="low">大输入、低命中</option></select></label>
+          <span class="meta" id="cacheCoverage"></span></div>
+        <div class="table-scroll"><table><thead><tr><th>请求</th><th>输入</th><th>未缓存输入</th><th>命中率</th></tr></thead><tbody id="cacheRows"></tbody></table></div>
+        <div class="diagnostic-controls"><button type="button" id="cachePrev">上一页</button><span id="cachePage" class="meta"></span><button type="button" id="cacheNext">下一页</button></div>
+        <p id="cacheNearby" aria-live="polite"></p>
+        <div class="diagnostic-controls" id="cacheCompareControls" hidden>
+          <button type="button" id="cacheCompare">对比上次请求</button><span class="meta" id="cacheBaseline"></span>
+        </div></details>
+      <div class="diagnostic-controls compare-controls" role="group" aria-label="自选请求对比">
+        <label>起点 A · R <input type="number" min="1" step="1" id="compareA"></label>
+        <label>终点 B · R <input type="number" min="1" step="1" id="compareB"></label>
+        <button type="button" id="compareRequests">对比请求</button><span role="status" class="meta" id="compareStatus"></span>
+      </div>
+    </div>
+  </section>
+  <section class="card" id="browserCard" role="tabpanel" aria-labelledby="browserTab" tabindex="0" hidden>
+    <div class="head">
+      <div class="title-group"><h2 id="browserTitle" tabindex="-1">上下文浏览器</h2><span class="meta" id="browserPosition"></span><span class="meta" id="browserReading" hidden></span></div>
+      <div class="toolbar">
+        <button id="returnResidency" type="button" hidden>← 返回驻留排行</button>
+        <button id="returnTimeline" type="button" hidden>← 返回时间线</button>
+        <button id="browserSnippet" type="button" disabled>导出脱敏片段</button>
+        <button id="chooseSource">选择原日志</button>
+        <input type="file" id="sourceFile" accept=".jsonl,.txt" hidden>
+        <button id="live" aria-pressed="true" title="返回日志末尾">Live</button>
+      </div>
+    </div>
+    <section id="compactionDetail" class="compaction-detail" aria-label="压缩前后对比" hidden>
+      <div class="compaction-readings">
+        <div><span class="meta">压缩前输入</span><strong id="compactBefore">—</strong><small id="compactBeforeSource"></small></div>
+        <div><span class="meta">压缩后输入</span><strong id="compactAfter">—</strong><small id="compactAfterSource"></small></div>
+        <div><span class="meta" id="compactDeltaLabel">观测变化</span><strong id="compactDelta">—</strong><small>Token</small></div>
+      </div>
+      <div class="compaction-context">
+        <select id="compactGroup" aria-label="选择同段中的压缩事件" hidden></select>
+        <span id="compactNotice" class="meta"></span>
+      </div>
+      <section class="compact-trend" aria-labelledby="compactTrendTitle">
+        <div class="trend-heading"><h3 id="compactTrendTitle">压缩后走势</h3><span id="compactTrendStatus" class="meta"></span></div>
+        <svg id="compactTrendPlot" viewBox="0 0 480 44" preserveAspectRatio="none" role="img" aria-label="压缩后各次普通请求的窗口占用，虚线为 80%"></svg>
+        <div class="trend-actions">
+          <button id="compactTrendStart" type="button"></button>
+          <button id="compactTrendEnd" type="button"></button>
+          <button id="compactTrendOutputs" type="button">对比这段工具输出</button>
+        </div>
+      </section>
+      <div class="seg compact-kinds" id="compactKinds" role="group" aria-label="查看压缩内容">
+        <button type="button" data-kind="retained">保留 <span></span></button>
+        <button type="button" data-kind="removed">移除 <span></span></button>
+        <button type="button" data-kind="replacement">压缩时新增 <span></span></button>
+        <button type="button" data-kind="later">随后写入 <span></span></button>
+      </div>
+    </section>
+    <div class="comparison-toolbar" id="comparisonToolbar" hidden>
+      <div class="seg" role="group" aria-label="浏览条目">
+        <button id="snapshotItems" type="button" aria-pressed="true">全部条目</button>
+        <button id="changedItems" type="button" aria-pressed="false">变化条目</button>
+      </div>
+      <span class="comparison-reading"><b id="comparisonPair"></b><span id="comparisonInputs"></span><strong id="comparisonDelta"></strong></span>
+      <span class="meta" id="comparisonWindows"></span>
+    </div>
+    <section class="cache-comparison" id="cacheComparison" aria-labelledby="cacheCompareTitle" hidden>
+      <h3 id="cacheCompareTitle">缓存计量对比</h3><p id="cacheCompareReadings"></p>
+      <p class="meta" id="cacheBoundaries"></p>
+      <h4>最大的可见条目变化 <small class="meta">≈ estimate · 估算值，非官方分类统计</small></h4>
+      <ul id="cacheTopChanges"></ul>
+    </section>
+    <div class="body browser">
+      <div class="category-pane">
+        <div class="categories" id="categories" aria-label="上下文分类"></div>
+        <p class="small category-note">≈ estimate · 估算值，非官方分类统计</p>
+      </div>
+      <div class="item-pane">
+        <div class="item-tools">
+          <select id="changeCategory" aria-label="筛选变化条目分类" hidden><option value="">全部分类</option></select>
+          <input type="search" id="itemSearch" placeholder="搜索内容预览" aria-label="搜索内容预览">
+          <select id="itemSort" aria-label="条目排序" title="条目排序">
+            <option value="position">按位置</option><option value="size">按大小</option>
+            <option value="large">大条目 · 合并同文</option>
+          </select>
+          <span class="small" id="itemCount"></span>
+        </div>
+        <p id="changesNote" class="estimate-note" hidden>按可见文本大小排列 · ≈ estimate · 估算值，非官方分类统计</p>
+        <div class="item-table table-scroll">
+          <table>
+            <colgroup><col class="pos-col"><col><col class="token-col"></colgroup>
+            <thead><tr><th scope="col" id="positionHeading"># / 行</th><th scope="col">内容</th><th scope="col" class="num">≈ tokens</th></tr></thead>
+            <tbody id="itemRows"></tbody>
+          </table>
+        </div>
+        <div class="pagebar">
+          <span class="small" id="sourceStatus" role="status">选择原日志后可按需展开全文。</span>
+          <div class="toolbar">
+            <button id="itemsPrev" aria-label="条目上一页">‹</button>
+            <span class="small" id="itemPage"></span>
+            <button id="itemsNext" aria-label="条目下一页">›</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="card" id="eventsCard" role="tabpanel" aria-labelledby="eventsTab" tabindex="0" hidden>
+    <div class="head">
+      <div class="title-group"><h2>上下文事件</h2><span class="meta" id="eventCount"></span></div>
+      <select id="eventFilter" aria-label="筛选事件类型">
+        <option value="all">全部事件</option><option value="compaction">压缩</option><option value="model">模型切换</option>
+        <option value="abort">中止</option><option value="skill">技能注入</option><option value="settings">聊天设置</option>
+      </select>
+    </div>
+    <div class="body table-scroll">
+      <table>
+        <thead><tr><th scope="col">位置 / 时间</th><th scope="col">事件</th><th scope="col">详情</th><th scope="col" class="num">Δ input</th></tr></thead>
+        <tbody id="eventRows"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<dialog id="snippetDialog" aria-labelledby="snippetTitle">
+  <h2 id="snippetTitle">导出脱敏诊断片段</h2>
+  <p id="snippetScope" aria-live="polite"></p>
+  <div class="diagnostic-controls">
+    <label>从 R <input id="snippetFirst" type="number" min="1" step="1"></label>
+    <label>到 R <input id="snippetLast" type="number" min="1" step="1"></label>
+  </div>
+  <p class="meta">文件仅含请求编号、逻辑行号、计量读数、相对时间、模型代号与事件类型。</p>
+  <div class="toolbar">
+    <button type="button" id="snippetSave">保存 HTML</button><button type="button" id="snippetCopy">复制 HTML</button><button type="button" id="snippetClose">关闭</button>
+  </div>
+  <p class="small" id="snippetStatus" role="status"></p>
+  <textarea id="snippetSource" readonly hidden aria-label="可复制的完整脱敏 HTML" rows="5"></textarea>
+</dialog>
+<script id="reportData" type="application/json">__REPORT_DATA__</script>
+<script>
+function formatOutputSpeed(reading) {
+  return Number.isFinite(reading?.tokens_per_second) ? reading.tokens_per_second.toFixed(1) + ' tok/s' : '—';
+}
+__ACTIVITY_SCRIPT__
+</script>
+__SNIPPET_SCRIPT__
+<script>
+__REPORT_SCRIPT__
+</script>
+__INSIGHTS_SCRIPT__
+__PANEL_SCRIPT__
+</body>
+</html>

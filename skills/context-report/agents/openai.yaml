@@ -1,0 +1,4 @@
+interface:
+  display_name: "Codex Context Lite"
+  short_description: "Read local Codex rollout context and token usage"
+  default_prompt: "Use $context-report to analyze my latest Codex rollout and create an offline HTML context report."

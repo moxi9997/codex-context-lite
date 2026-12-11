@@ -1,0 +1,2 @@
+tests/fixtures/*.jsonl -text
+tests/fixtures/**/*.jsonl -text
