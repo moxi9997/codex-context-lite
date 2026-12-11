@@ -90,6 +90,32 @@ def retry_states(groups):
     return states
 
 
+def starts_after(run, previous):
+    if run.get("start_ms") is not None and previous.get("end_ms") is not None:
+        return run["start_ms"] >= previous["end_ms"]
+    return run.get("start_line", 0) > previous["result_line"]
+
+
+def longest_failure_streak(groups):
+    """Find consecutive confirmed, non-overlapping failures of one exact command."""
+    best = None
+    for runs in groups.values():
+        first = previous = None
+        count = 0
+        for run in reversed(runs):
+            if run["status"] != "failed":
+                first = previous = None
+                continue
+            if previous and run["result_line"] > previous["result_line"] and starts_after(run, previous):
+                count += 1
+            else:
+                first, count = run, 1
+            previous = run
+            if count >= 2 and (best is None or (count, run["result_line"]) > (best["count"], best["last"]["result_line"])):
+                best = {"count": count, "first": first, "last": run}
+    return best
+
+
 def retry_page(group, line, offset=0):
     origin = next((r for r in group if r["line"] == line and r["status"] == "failed"), None)
     if origin is None:
@@ -100,11 +126,7 @@ def retry_page(group, line, offset=0):
     for run in group:
         if run["result_line"] <= origin["result_line"]:
             break
-        if run.get("start_ms") is not None and origin.get("end_ms") is not None:
-            later = run["start_ms"] >= origin["end_ms"]
-        else:
-            later = run.get("start_line", 0) > origin["result_line"]
-        if not later:
+        if not starts_after(run, origin):
             excluded += 1
             continue
         if latest is None:

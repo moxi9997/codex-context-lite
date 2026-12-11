@@ -112,13 +112,7 @@
       .map(turn => [Math.max(first, Date.parse(turn.start)), Math.min(last, Date.parse(turn.end))])
       .filter(([begin, end]) => end > begin).sort((a, b) => a[0] - b[0]);
     if (!intervals.length) return null;
-    let covered = 0;
-    let usedUntil = first;
-    for (const [begin, end] of intervals) {
-      covered += Math.max(0, end - Math.max(begin, usedUntil));
-      usedUntil = Math.max(end, usedUntil);
-    }
-    return covered / (last - first);
+    return coveredMilliseconds(intervals) / (last - first);
   }
 
   function stack(barId, legendId, values, total, options = {}) {
@@ -430,6 +424,8 @@
       first = Math.min(first, group.members[0].step);
       last = Math.max(last, group.members[group.members.length - 1].step);
     }
+    const selection = explorer.bounds();
+    if (selection) { first = selection.first.step; last = selection.last.step; }
     const event = selectedCompaction();
     const target = event ? event.after_step || event.before_step :
       selectedStep || (fromBrowser ? report.requests.length : last);
@@ -560,6 +556,7 @@
       chart.append(svg('text', {x, y: height - 5, 'text-anchor': first ? 'start' : last ? 'end' : 'middle'}, label));
     }
     drawOverview(width, left, plotWidth);
+    explorer.chart(visible, left, stride, top, plotHeight);
   }
 
   function drawOverview(width, left, plotWidth) {
@@ -910,18 +907,7 @@
         button.type = 'button';
         button.id = 'residency-' + row.source_index + '-' + edge;
         button.setAttribute('aria-label', location + ' · ' + button.textContent + ' 的工具输出');
-        button.onclick = () => {
-          const point = row[edge], request = report.requests[point.step - 1];
-          if (!request) return;
-          residencyOrigin = {id:button.id, item:point.item_index, request, pending:true};
-          $('returnResidency').hidden = false;
-          category = 'tool';
-          $('itemSearch').value = $('changeCategory').value = '';
-          $('itemSort').value = 'position';
-          pickStep(point.step, true);
-          selectTab($('browserTab'), $('browserTab'));
-          revealResidency();
-        };
+        button.onclick = () => openResidency(row[edge], button.id);
         links.append(button);
       }
       const actions = element('td');
@@ -933,6 +919,20 @@
     if (!data.top.length) emptyRow(host, 4, data.measured_requests ?
       '这些请求的快照中没有可定位的工具输出' : '需要带输入计量的普通请求才能统计驻留');
     if (focus) ($(focus) || $('residencyTitle')).focus({preventScroll:true});
+  }
+
+  function openResidency(point, originId) {
+    const request = report.requests[point.step - 1];
+    if (!request) return;
+    residencyOrigin = {id:originId, item:point.item_index, request, pending:true};
+    $('returnResidency').hidden = false;
+    $('returnResidency').textContent = originId === 'findingResidency' ? '← 返回诊断线索' : '← 返回驻留排行';
+    category = 'tool';
+    $('itemSearch').value = $('changeCategory').value = '';
+    $('itemSort').value = 'position';
+    pickStep(point.step, true);
+    selectTab($('browserTab'), $('browserTab'));
+    revealResidency();
   }
 
   function revealResidency() {
@@ -1805,6 +1805,7 @@
     }
     $('compareRequests').disabled = count < 2;
     rebuildGroups();
+    explorer.update(changed);
     if (changed || !hadData || (atEnd && !selectedStep && !activeEvent)) start = Math.max(0, groups.length - windowSize());
     if (report.view === 'activity') {
       renderSessionTitle();
@@ -1999,6 +2000,15 @@
 
   window.ContextReport = {update, applyPatch, selectTab, clearSlowOrigin, openInsightTarget, get: () => report,
     setExpand(handler) { expandInPanel = handler; }, setReplay(handler) { loadReplay = handler; }};
+  const explorer = createRequestExplorer({getReport:() => report, element, svg, number, percent, measuredTime,
+    cacheReading, updatedStep, snapshotLine, openResidency,
+    openRequest(request) {
+      rememberTimeline();
+      pickStep(request.step, true);
+      selectTab($('browserTab'), $('browserTitle'));
+    },
+    compareCache:(a, b) => openComparison(a, b, '', true),
+    openActivity:row => window.ContextActivity.openLine(row)});
   update(report);
   if (typeof ResizeObserver === 'function') new ResizeObserver(drawTimeline).observe($('timeline'));
   else window.addEventListener('resize', drawTimeline);

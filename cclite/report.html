@@ -159,6 +159,21 @@ __REPORT_STYLES__
         <ol class="period-chats" id="periodChanges"></ol>
       </div>
     </details>
+    <details class="card period-comparison" id="taskCompare">
+      <summary><strong>同任务 A/B 对照</strong><span class="meta">手选两次执行</span></summary>
+      <div class="body">
+        <div class="diagnostic-controls task-pickers">
+          <label>会话 A <select id="taskA"></select></label>
+          <label>会话 B <select id="taskB"></select></label>
+        </div>
+        <p class="meta" id="taskScope" role="status"></p>
+        <div id="taskReadings" hidden>
+          <label>测试命令 <select id="taskTest"></select></label>
+          <div class="table-scroll"><table><thead><tr><th>指标</th><th>A</th><th>B</th><th>B − A</th></tr></thead>
+            <tbody id="taskRows"></tbody></table></div>
+        </div>
+      </div>
+    </details>
     <section class="card" id="insightsSessionCard">
       <div class="head">
         <div class="seg" role="group" aria-label="会话与用量排行" id="insightsListModes">
@@ -273,6 +288,10 @@ __REPORT_STYLES__
         </div>
       </div>
     </section>
+    <section class="card" id="findingsCard">
+      <div class="head"><h2>诊断线索</h2><span class="estimate-note" id="findingEstimate" hidden>驻留量 ≈ estimate · 估算值，非官方分类统计</span></div>
+      <div class="body"><ul id="sessionFindings" class="finding-list"></ul></div>
+    </section>
     <section class="card" id="residencyCard" aria-labelledby="residencyTitle">
       <div class="head"><h2 id="residencyTitle" tabindex="-1">工具输出驻留排行</h2>
         <span class="estimate-note">≈ estimate · 估算值，非官方分类统计</span></div>
@@ -348,6 +367,7 @@ __REPORT_STYLES__
     <div class="body chart-body">
       <div class="chart-meta">
         <div id="eventLegend" class="event-legend" aria-label="事件旗标"></div>
+        <span class="meta">点击查看请求，横向拖动分析选区</span>
         <span class="estimate-note">分类 ≈ estimate · 估算值，非官方分类统计</span>
       </div>
       <svg id="timeline" class="timeline" role="img" aria-label="请求上下文时间线"></svg>
@@ -367,6 +387,33 @@ __REPORT_STYLES__
         <button type="button" id="timelineGrowth"></button>
       </div>
       <div class="brief" id="brief"></div>
+      <details class="inline-details" id="rangeAnalysis"><summary>选区分析</summary>
+        <div class="diagnostic-controls">
+          <label>从 R <input id="rangeFirst" type="number" min="1" step="1"></label>
+          <label>到 R <input id="rangeLast" type="number" min="1" step="1"></label>
+          <button type="button" id="rangeApply">应用选区</button><button type="button" id="rangeClear" disabled>清除</button>
+        </div>
+        <p id="rangeCaption" class="meta" role="status">横向拖选柱形，或输入首末请求号。</p>
+        <div id="rangeResults" hidden>
+          <dl class="reading-grid" id="rangeMetrics"></dl>
+          <label>区间记录 <select id="rangeList"><option value="tools">工具调用</option><option value="failures">工具失败</option></select></label>
+          <div id="rangeEntries" class="evidence-links"></div>
+          <div class="toolbar"><button type="button" id="rangePrev">上一页</button><span class="meta" id="rangePage"></span><button type="button" id="rangeNext">下一页</button></div>
+        </div>
+      </details>
+      <details class="inline-details" id="capacity"><summary>目标窗口容量试算</summary>
+        <div class="diagnostic-controls">
+          <label>有效窗口 <select id="capacityPreset"></select></label>
+          <label id="capacityManual" hidden>Token <input type="number" min="1" step="1" id="capacityInput"></label>
+          <label>请求范围 <select id="capacityScope"><option value="all">全会话</option><option value="range" disabled>当前选区</option></select></label>
+        </div>
+        <p class="meta">按已记录的输入量试算。实际切换模型后的压缩时机由运行时决定。</p>
+        <p id="capacityCoverage" role="status"></p>
+        <div id="capacityResult"><div class="evidence-links" id="capacityPeaks"></div>
+          <div class="table-scroll"><table><thead><tr><th>超窗请求</th><th>实测输入</th><th>超出 Token</th></tr></thead><tbody id="capacityRows"></tbody></table></div>
+          <div class="toolbar"><button type="button" id="capacityPrev">上一页</button><span class="meta" id="capacityPage"></span><button type="button" id="capacityNext">下一页</button></div>
+        </div>
+      </details>
       <details class="inline-details" id="cacheDiagnostics"><summary>请求缓存诊断</summary>
         <div class="diagnostic-controls"><label>请求 <select id="cacheSort"><option value="amount">未缓存输入最多</option><option value="low">大输入、低命中</option></select></label>
           <span class="meta" id="cacheCoverage"></span></div>

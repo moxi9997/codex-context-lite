@@ -41,6 +41,81 @@
     }
   }
 
+  function updateChoices(picker, choices) {
+    if (picker.length === choices.length && choices.every(([value, text], i) =>
+      picker.options[i].value === value && picker.options[i].text === text)) return;
+    const selected = picker.value;
+    picker.replaceChildren(...choices.map(([value, text]) => new Option(text, value)));
+    if (choices.some(([key]) => key === selected)) picker.value = selected;
+  }
+
+  function taskComparison() {
+    if (!report || !byId('taskCompare').open) return;
+    const first = byId('taskA'), second = byId('taskB'), tests = byId('taskTest');
+    const choices = report.sessions.map(s => [s.source_id, [s.title, projectLabel(s.cwd), s.model, s.activity_at?.slice(0, 10)].filter(Boolean).join(' · ')]);
+    updateChoices(first, [['', '选择基准会话'], ...choices]);
+    updateChoices(second, [['', '选择对照会话'], ...choices.filter(([key]) => key !== first.value)]);
+    const a = report.sessions.find(s => s.source_id === first.value), b = report.sessions.find(s => s.source_id === second.value);
+    byId('taskReadings').hidden = !a || !b;
+    if (!a || !b) {
+      byId('taskScope').textContent = choices.length < 2 ? '所选范围少于两个会话。可切换项目或计量日期。' : '选择执行同一任务的两个不同会话。';
+      return;
+    }
+    const scope = report.period ? report.period.start + ' 至 ' + report.period.end : '所选会话全程';
+    byId('taskScope').textContent = scope + ' · 按相同命令和项目内目录核对测试结果' +
+      (a.partial || b.partial ? ' · 有会话的历史记录不完整' : '');
+    const at = a.task?.tests || {}, bt = b.task?.tests || {};
+    const keys = [...new Set([...Object.keys(at), ...Object.keys(bt)])].sort((x, y) => Number(!!(at[y] && bt[y])) - Number(!!(at[x] && bt[x])) ||
+      (at[x] || bt[x]).label.localeCompare((at[y] || bt[y]).label) || x.localeCompare(y));
+    updateChoices(tests, keys.length ? keys.map(key => [key, (at[key] || bt[key]).label +
+      ' · A ' + (at[key] ? 'L' + at[key].line : '未记录') + ' / B ' + (bt[key] ? 'L' + bt[key].line : '未记录')]) : [['', '未记录可识别的测试命令']]);
+    tests.disabled = !keys.length;
+    const host = byId('taskRows');
+    host.replaceChildren();
+    function metric(label, left, right, format, compare = true) {
+      const row = element('tr');
+      row.append(element('th', '', label));
+      for (const value of [left, right]) {
+        const cell = element('td', '', value.text ?? (Number.isFinite(value.value) ? format(value.value) : '未记录'));
+        if (value.note) cell.append(element('small', '', value.note));
+        row.append(cell);
+      }
+      const difference = right.value - left.value;
+      const comparable = compare && Number.isFinite(left.value) && Number.isFinite(right.value) &&
+        !left.partial && !right.partial && !a.partial && !b.partial;
+      row.append(element('td', '', comparable ? (difference > 0 ? '+' : '') + format(difference) : '—'));
+      host.append(row);
+    }
+    function result(test) {
+      if (!test) return {text:'未记录'};
+      const outcome = {completed:'通过', failed:'失败', interrupted:'中止'}[test.status] || '结果未记录';
+      return {text:outcome, note:'L' + test.line + (test.exit_code != null ? ' · 退出码 ' + test.exit_code : '')};
+    }
+    function measurements(s) {
+      const task = s.task || {};
+      const models = s.model_usage || [];
+      const sum = key => models.reduce((n, m) => n + (m[key] || 0), 0);
+      const count = sum('requests'), covered = sum('uncached_readings');
+      const speeds = models.map(m => m.output_speed).filter(Boolean);
+      const ms = speeds.reduce((n, m) => n + m.duration_ms, 0);
+      const tokens = speeds.reduce((n, m) => n + m.content_tokens, 0);
+      const samples = speeds.reduce((n, m) => n + m.samples, 0);
+      return {
+        time:{value:task.timed_turns ? task.duration_ms / 1000 : null, note:(task.timed_turns || 0) + ' / ' + (task.ended_turns || 0) + ' 个已结束轮次', partial:task.timed_turns !== task.ended_turns},
+        fresh:{value:covered ? sum('uncached_input_tokens') : null, note:covered + ' / ' + count + ' 个普通请求', partial:covered !== count},
+        speed:{value:ms ? 1000 * tokens / ms : null, note:samples + ' 条测速回复'},
+        retries:{value:task.identified ? task.retries : null, note:(task.identified || 0) + ' / ' + (task.commands || 0) + ' 条结构化命令可识别' +
+          (task.uncertain_retries ? ' · ' + task.uncertain_retries + ' 条先后未明' : ''), partial:task.identified !== task.commands || !!task.uncertain_retries}
+      };
+    }
+    const left = measurements(a), right = measurements(b);
+    metric('最近一次测试命令结果', result(at[tests.value]), result(bt[tests.value]), String, false);
+    metric('轮次耗时合计', left.time, right.time, v => number(v) + ' 秒');
+    metric('未缓存输入', left.fresh, right.fresh, number);
+    metric('正文输出速度', left.speed, right.speed, v => v.toFixed(1) + ' tok/s');
+    metric('可确认命令重试', left.retries, right.retries, number);
+  }
+
   function shortDate(day) {
     return day.slice(5).replace('-', '/');
   }
@@ -792,6 +867,7 @@
     renderComposition();
     renderCharts();
     renderPeriods();
+    taskComparison();
     if (focusedDay) Array.from(focusedChart.querySelectorAll('button')).find(button =>
       button.dataset.day === focusedDay)?.focus({preventScroll:true});
     if (focusedPart) Array.from(byId('insightsComposition').querySelectorAll('button')).find(button =>
@@ -828,6 +904,8 @@
     renderList();
   }
   search.oninput = resetList;
+  byId('taskCompare').ontoggle = taskComparison;
+  for (const id of ['taskA', 'taskB', 'taskTest']) byId(id).onchange = taskComparison;
   dateNavigation(byId('insightsBars'), false);
   dateNavigation(byId('insightsHeat'), true);
   projectPicker.onchange = () => selectProject(projectPicker.value === '' ? undefined : JSON.parse(projectPicker.value));

@@ -19,6 +19,7 @@ FILES = (
     'cclite/report.css', 'cclite/report.js', 'cclite/activity.py', 'cclite/activity.js', 'cclite/retries.py',
     'cclite/snippet.py', 'cclite/snippet.html', 'cclite/snippet.js',
     'cclite/live.py', 'cclite/mcp.py', 'cclite/panel.js', 'cclite/insights.py', 'cclite/insights.js', 'cclite/lookup.py',
+    'cclite/explore.js', 'cclite/comparison.py',
     'skills/context-report/SKILL.md', 'skills/context-report/agents/openai.yaml',
     'skills/context-report/scripts/run_report.py',
 )

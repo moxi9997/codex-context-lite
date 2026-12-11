@@ -44,4 +44,5 @@ def tool_residency(items, requests, events):
                        "last": {"step": readings[covered_until - 1][1], "item_index": last_item}})
     ranked.sort(key=lambda row: (-row["token_requests_estimate"], -row["requests"], row["source_index"]))
     return {"measured_requests": len(readings), "outputs": len(ranked),
-            "missing_histories": len(gaps), "top": ranked[:8]}
+            "missing_histories": len(gaps), "top": ranked[:8],
+            "top_repeated": next((row for row in ranked if row["requests"] > 1), None)}

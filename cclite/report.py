@@ -22,7 +22,7 @@ def render_html(report, *, entrypoint=None):
     overview = report.get("kind") == "insights"
     panel = entrypoint is not None
     activity = "" if overview else (root / "activity.js").read_text(encoding="utf-8")
-    script = "" if overview else (root / "report.js").read_text(encoding="utf-8")
+    script = "" if overview else "\n".join((root / name).read_text(encoding="utf-8") for name in ("explore.js", "report.js"))
     snippet = ""
     if not overview:
         specification = {"template": TEMPLATE.read_text(encoding="utf-8"), "usage": USAGE_FIELDS, "kinds": EVENT_KINDS}

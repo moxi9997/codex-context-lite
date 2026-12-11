@@ -9,8 +9,9 @@ from collections import Counter, defaultdict, deque
 from datetime import datetime
 from pathlib import Path
 
-from .activity import ActivityLog
+from .activity import ActivityLog, activity_anchor
 from .residency import tool_residency
+from .retries import longest_failure_streak
 from .speed import ReplySpeeds, speed_totals
 
 CATEGORIES = (
@@ -740,7 +741,11 @@ class Analyzer:
         input_total = totals.get("input_tokens") if totals else None
         cached = totals.get("cached_input_tokens") if totals else None
         intervals = self.activity.tool_intervals()
+        timed_lines = {span["line"] for span in intervals}
+        untimed = []
         for row in self.activity.visible():
+            if row["kind"] == "tool" and row["line"] not in timed_lines:
+                untimed.append(row["line"])
             turn = self.turns.get(row["turn_id"])
             if turn and row["kind"] == "user" and not turn["user_preview"]:
                 turn["user_preview"] = row["preview"][:200]
@@ -769,6 +774,10 @@ class Analyzer:
             "requests": self.requests, "items": self.items, "events": self.events,
             "tool_residency": tool_residency(self.items, self.requests, self.events),
             "tool_intervals": intervals,
+            "untimed_tool_lines": untimed,
+            "failure_points": [{"line": r["line"], "result_line": r.get("failed_at_line", r.get("updated_line", r["line"])),
+                                "name": r["label"], "anchor": activity_anchor(r)} for r in self.activity.failure_rows()],
+            "failure_streak": longest_failure_streak(self.activity.retry_groups()),
             "turns": list(self.turns.values()), "tools": sorted(self.tools.values(), key=lambda x: (-x["calls"], x["name"])),
             "diagnostics": dict(self.counts), "warnings": self.warnings,
         }

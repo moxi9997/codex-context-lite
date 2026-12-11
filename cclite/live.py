@@ -31,7 +31,8 @@ def view_report(report, view):
     data = dict(report, view=view)
     if view == "activity":
         data["tool_residency"] = None
-        for field in ("requests", "turns", "items", "events", "tools", "tool_intervals"):
+        data["failure_streak"] = None
+        for field in ("requests", "turns", "items", "events", "tools", "tool_intervals", "untimed_tool_lines", "failure_points"):
             data[field] = []
     elif view == "history":
         data["items"] = []

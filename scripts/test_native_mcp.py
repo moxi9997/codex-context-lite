@@ -121,7 +121,10 @@ def main():
                     body = resource['contents'][0]['text']
                     assert f'data-version="{__version__}"' in body and f'id="{control}"' in body
                     if uri == panel['_meta']['ui']['resourceUri']:
-                        assert all(f'id="{node}"' in body for node in ('timelineSnippet','browserSnippet','snippetFormat'))
+                        assert all(f'id="{node}"' in body for node in ('timelineSnippet','browserSnippet','snippetFormat',
+                                                                       'capacity', 'rangeAnalysis', 'sessionFindings'))
+                    else:
+                        assert 'id="taskCompare"' in body
                 day = home/'sessions'/'2026'/'01'/'01'
                 day.mkdir(parents=True,exist_ok=True)
                 meta = dict(META,payload=dict(META['payload'],id=tid,session_id=tid))
@@ -301,6 +304,10 @@ def main():
                 with path.open('ab') as stream:
                     stream.write(encoded([record('ranked-result', 'tools', u(150))]))
                 rank_report = panel_call('context_snapshot', view='history')['report']
+                point = next(r for r in rank_report['failure_points'] if r['line'] == new_failure['line'])
+                evidence, = panel_call('context_activity', generation=generation, query='#' + str(point['line']),
+                                       anchor=point['anchor'])['entries']
+                assert evidence['anchor'] == point['anchor'] and evidence['exit_code'] == new_failure['exit_code']
                 ranked = next(row for row in rank_report['tool_residency']['top'] if row['line'] == output_item['line'])
                 assert rank_report['items'] == [] and ranked['last']['item_index'] == output_item['index']
                 assert rank_report['requests'][ranked['last']['step']-1]['response_id'] == 'ranked-result'

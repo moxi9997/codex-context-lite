@@ -394,6 +394,48 @@ check('replay pages keep chronological order without dropping the last page',()=
 el('replayClose').click();
 check('closing replay restores focus to its original turn',()=>document.activeElement.dataset.turn==='without-meter');
 
+const retryTrace=__RETRIES__;
+function traceRequest(step,line,ms,input,cached,compaction=false){
+  return {...sample,step,line,context_line:line,token_count_line:line,response_id:'trace-'+step,compaction,
+    window:100,input_tokens:input,usage:{...sample.usage,input_tokens:input,cached_input_tokens:cached},
+    timestamp:new Date(ms).toISOString(),metered_at:new Date(ms).toISOString()};
+}
+const trace={...retryTrace,source_snapshot:{generation:'selection'},requests:[
+  traceRequest(1,2,1050,100,80),traceRequest(2,6,2100,2000,0,true),traceRequest(3,8,2200,null,null),
+  traceRequest(4,9,3500,240,60),traceRequest(5,11,4300,200,10)]};
+api.update(trace);el('timelineTab').click();el('stepMode').click();
+el('rangeFirst').value=4;el('rangeLast').value=1;el('rangeApply').click();
+check('reversed range uses inclusive ordinary request coverage and clips overlapping tools once',()=>
+  el('rangeFirst').value==='1'&&el('rangeLast').value==='4'&&el('rangeMetrics').textContent.includes('2.45 秒')&&
+  el('rangeMetrics').textContent.includes('未缓存输入200覆盖 2 / 3')&&el('timeline').querySelector('.range-band'));
+el('capacity').open=true;await new Promise(resolve=>setTimeout(resolve,20));
+el('capacityScope').value='range';el('capacityScope').dispatchEvent(new Event('input'));
+check('capacity excludes missing readings, exact fit and compaction requests',()=>el('capacityCoverage').textContent.includes('2 / 3')&&
+  el('capacityRows').children.length===1&&el('capacityRows').textContent.includes('R4 · L9')&&el('capacityRows').textContent.includes('+140'));
+el('capacityPeaks').firstChild.click();
+check('first overflow opens its exact original request',()=>active('browserTab')&&el('browserPosition').textContent.startsWith('R4'));
+el('returnTimeline').click();el('capacityPreset').value='custom';el('capacityPreset').dispatchEvent(new Event('input'));
+el('capacityInput').value=0;el('capacityInput').dispatchEvent(new Event('input'));
+check('invalid custom target clears old estimates',()=>el('capacityResult').hidden&&el('capacityCoverage').textContent.includes('大于零'));
+el('capacityInput').value=300;el('capacityInput').dispatchEvent(new Event('input'));
+check('larger custom target reports zero overflows distinctly',()=>!el('capacityResult').hidden&&el('capacityCoverage').textContent.includes('0 个超过'));
+el('rangeList').value='failures';el('rangeList').dispatchEvent(new Event('change'));
+check('range failures use the result line',()=>el('rangeEntries').children.length===2);
+el('rangeEntries').lastChild.click();await Promise.resolve();
+check('range failure returns to the matching activity',()=>active('activityTab')&&el('activityRows').querySelector('[data-line="3"]'));
+el('overviewTab').click();el('findingCache').click();
+check('cache anomaly opens the measured endpoints across two ordinary requests',()=>active('browserTab')&&
+  el('comparisonPair').textContent.includes('R4')&&el('comparisonPair').textContent.includes('R5'));
+el('timelineTab').click();el('rangeClear').click();
+const traceChart=el('timeline'),bars=traceChart.querySelectorAll('.bar-hit');
+const point=i=>{const r=bars[i].getBoundingClientRect();return r.left+r.width/2;};
+for(const [type,x] of [['pointerdown',point(1)],['pointermove',point(3)],['pointerup',point(3)]]){
+  traceChart.dispatchEvent(new PointerEvent(type,{pointerId:77,isPrimary:true,button:0,buttons:type==='pointerup'?0:1,clientX:x,bubbles:true}));
+}
+check('horizontal pointer drag selects actual plotted requests',()=>el('rangeFirst').value==='2'&&el('rangeLast').value==='4');
+el('timelineSnippet').click();check('export inherits the analyzed range',()=>el('snippetFirst').value==='2'&&el('snippetLast').value==='4');
+el('snippetClose').click();el('capacity').open=false;el('rangeAnalysis').open=false;
+
 api.update(__RETRIES__);
 el('activityFailuresCard').click(); await Promise.resolve();
 el('activityRows').querySelector('[data-retry-origin="3"]').click(); await Promise.resolve();

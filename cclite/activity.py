@@ -743,7 +743,7 @@ class ActivityLog:
     def tool_intervals(self):
         result = []
         for row in self.visible():
-            if row["kind"] != "tool" or not row["turn_id"]:
+            if row["kind"] != "tool":
                 continue
             start, end = row.get("start_ms"), row.get("end_ms")
             elapsed = row["duration_ms"]
@@ -832,12 +832,13 @@ class ActivityLog:
             by_turn = {}
             for span in intervals if intervals is not None else self.tool_intervals():
                 by_turn.setdefault(span["turn_id"], []).append(span)
+            timed_anchors = {s["line"]: s["anchor"] for spans in by_turn.values() for s in spans}
             anchors = {s["line"]: s["anchor"] for group in by_turn.values()
                        for s in sorted(group, key=lambda s: (-s["duration_ms"], s["line"]))[:5]}
 
             def entry(row):
-                history = row["line"] in anchors or row.get("programs") or row.get("files") or row.get("_retry_key")
-                return self._entry(row, history=bool(history), anchor=anchors.get(row["line"]))
+                history = row["line"] in timed_anchors or row["status"] == "failed" or row.get("programs") or row.get("files") or row.get("_retry_key")
+                return self._entry(row, history=bool(history), anchor=timed_anchors.get(row["line"]))
 
             result["entries"] = [entry(row) for row in reversed(visible[-OFFLINE_LIMIT:])]
             lines = {row["line"] for row in result["entries"]}
@@ -850,7 +851,8 @@ class ActivityLog:
                                           if row["kind"] == "tool" and row["line"] in anchors and row["line"] not in lines]
             lines.update(anchors)
             result["older_history"] = [entry(row) for row in reversed(visible) if row["line"] not in lines
-                                       and (row.get("programs") or row.get("files") or row.get("_retry_key"))]
+                                       and (row["line"] in timed_anchors or row["status"] == "failed" or
+                                            row.get("programs") or row.get("files") or row.get("_retry_key"))]
         return result
 
     def _replay_activity(self, selected):

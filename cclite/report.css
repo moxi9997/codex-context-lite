@@ -43,6 +43,21 @@
 }
 
 * { box-sizing: border-box; }
+.reading-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 8px; margin: 10px 0; }
+.reading-grid > div { background: var(--soft); border: 1px solid var(--line); border-radius: 7px; padding: 8px; }
+.reading-grid dt, .reading-grid small { color: var(--muted); }
+.reading-grid dd { margin: 2px 0; font-weight: 650; }
+.evidence-links, .finding-list li { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.evidence-links { margin: 8px 0; }
+.finding-list { list-style: none; padding: 0; margin: 0; }
+.finding-list li + li { border-top: 1px solid var(--line); padding-top: 6px; margin-top: 6px; }
+#rangeAnalysis input, #capacity input { width: 8em; max-width: 100%; }
+#capacityPreset, #taskTest, .task-pickers select { max-width: 100%; }
+.task-pickers label { display: grid; gap: 3px; flex: 1 1 180px; min-width: 0; }
+#taskReadings, #taskRows small { display: block; margin-top: 6px; }
+#taskRows small { color: var(--muted); font-weight: normal; }
+#timeline { touch-action: pan-y; user-select: none; }
+.range-band { pointer-events: none; fill: var(--accent); fill-opacity: .13; stroke: var(--accent); }
 #snippetDialog {
   width: min(32rem, calc(100% - 2rem)); max-height: 90vh; overflow: auto;
   border: 1px solid var(--line-strong); border-radius: 12px; padding: 20px;

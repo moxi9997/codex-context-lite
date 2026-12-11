@@ -83,6 +83,14 @@ frame.srcdoc=fixture.html;
    const list=q('insightsSessions'),project=q('insightsProject'),metric=q('insightsMetric');
    const mode=name=>q('insightsListModes').querySelector('[data-mode="'+name+'"]').click();
    const select=(control,value)=>{control.value=value;control.dispatchEvent(new frame.contentWindow.Event('change'));};
+   q('taskCompare').open=true;
+   await until(()=>q('taskA').options.length>2);
+   select(q('taskA'),fixture.historySource);
+   select(q('taskB'),[...q('taskB').options].find(o=>o.value&&o.text.includes('当前项目检查')).value);
+   check('manual comparison uses two distinct sessions and shows evidence coverage',
+     !q('taskReadings').hidden&&!Array.from(q('taskB').options).some(o=>o.value===fixture.historySource)&&
+     q('taskRows').textContent.includes('未缓存输入')&&q('taskRows').textContent.includes('条测速回复')&&q('taskRows').textContent.includes('未记录'));
+   q('taskCompare').open=false;
    mode('tools');q('insightsPrograms').open=true;
    await until(()=>q('programRows').querySelector('[data-program="fixture-command"]'));
    const program=q('programRows').querySelector('[data-program="fixture-command"]');
@@ -240,6 +248,20 @@ frame.srcdoc=fixture.html;
    check('offline Insights keeps all single-chat panels out of view',visiblePanels().length===0);
    check('offline export uses only embedded data',calls.length===0&&!q('insightsBars').querySelector('button')&&q('insightsControls').hidden);
    check('offline overview fits its viewport',doc.documentElement.scrollWidth<=frame.contentWindow.innerWidth);
+   const pair=fixture.taskFixture;
+   frame.contentWindow.ContextInsights.render(pair);
+   q('taskCompare').open=true;
+   await until(()=>q('taskA').options.length===3);
+   for(const [id,exit] of [['taskA',1],['taskB',0]]){
+     const session=pair.sessions.find(s=>Object.values(s.task.tests)[0]?.exit_code===exit);
+     q(id).value=session.source_id;q(id).dispatchEvent(new frame.contentWindow.Event('change'));
+   }
+   const cells=q('taskRows').firstElementChild.cells;
+   check('shared test evidence compares the same invocation across sessions',q('taskTest').length===1&&
+     cells[1].textContent.includes('失败')&&cells[1].textContent.includes('退出码 1')&&
+     cells[2].textContent.includes('通过')&&cells[2].textContent.includes('退出码 0')&&calls.length===0);
+   q('taskCompare').open=false;
+   frame.contentWindow.ContextInsights.render(JSON.parse(q('reportData').textContent));
    return;
  }
  if(sidebar){
@@ -729,10 +751,18 @@ def main():
         scoped.append(snapshots(source, later['revision'], crossing['revision'], opened))
         activity.append(pages())
         harness_pages = {}
+        pair_home = base/'comparison-home'
+        pair_day = pair_home/'sessions'/'2026'/'01'/'01'
+        pair_day.mkdir(parents=True)
+        for key, code in [('case-a', 1), ('case-b', 0)]:
+            pair_meta = event('session_meta', dict(META['payload'], id=key, session_id=key))
+            (pair_day/('rollout-' + key + '.jsonl')).write_bytes(encoded([pair_meta, context(),
+                completed('CommandExecution', key, command=['python3', '-m', 'unittest', 'fixture_suite'], exit_code=code)]))
+        comparison = Server(pair_home).call('context_insights', {}, {})['_meta']['contextLite']
         for entrypoint in ('thread', 'global', 'offline'):
             if entrypoint == 'offline':
                 fixture = {'entrypoint':entrypoint, 'historyDay':history_day, 'historySource':history_source,
-                           'html':render_html(data['insights']['_meta']['contextLite'])}
+                           'html':render_html(data['insights']['_meta']['contextLite']), 'taskFixture':comparison}
             else:
                 fixture = dict(data, html=panel_html(entrypoint=entrypoint), entrypoint=entrypoint)
             payload = json.dumps(fixture,ensure_ascii=False).replace('<','\\u003c').replace('>','\\u003e').replace('&','\\u0026')

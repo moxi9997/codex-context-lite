@@ -6,12 +6,13 @@ from datetime import date, datetime, timedelta, timezone
 
 from . import __version__
 from .activity import command_info, command_programs, tool_outcome
+from .comparison import CommandEvidence, add_task_metrics, task_metrics
 from .live import fingerprint
 from .parser import Analyzer, ROLLOUT_DECODER, TOKEN_KEYS, locate_events, timestamp, usage
 from .speed import speed_totals
 
 
-METRIC_EVENTS = (b'"token_count"', b'"token_usage_record"', b'"task_started"', b'"task_complete"', b'"turn_aborted"', b'"turn_context"', b'"compacted"',
+METRIC_EVENTS = (b'"session_meta"', b'"token_count"', b'"token_usage_record"', b'"task_started"', b'"task_complete"', b'"turn_aborted"', b'"turn_context"', b'"compacted"',
                  b'"function_call"', b'"custom_tool_call"', b'"AgentMessage"', b'"CommandExecution"')
 
 
@@ -76,7 +77,7 @@ class SegmentTail:
 def day_metrics():
     return {"tokens": Counter(), "turns": set(), "tools": Counter(), "programs": {}, "compactions": 0,
             "model": None, "model_usage": {}, "partial": False, "complete_split": True, "last_activity": None,
-            "peak_occupancy": None, "latest_compaction": None, "input_readings": 0, "known_windows": 0}
+            "peak_occupancy": None, "latest_compaction": None, "input_readings": 0, "known_windows": 0, "task": task_metrics()}
 
 
 def higher_occupancy(previous, candidate):
@@ -135,6 +136,8 @@ class ChatMetrics:
         self.tools = Counter()
         self.programs = {}
         self.command_ids = set()
+        self.commands = CommandEvidence()
+        self.task = task_metrics()
         self.compactions = 0
         self.model = None
         self.meter = Analyzer(path)
@@ -144,21 +147,30 @@ class ChatMetrics:
     def consume(self, line, event):
         kind, payload = event.get("type"), event["payload"]
         subtype = payload.get("type")
+        if kind == "session_meta":
+            if isinstance(payload.get("cwd"), str):
+                self.commands.root = payload["cwd"]
+            return
         if kind in ("turn_context", "token_usage_record", "compacted") or (
                 kind == "event_msg" and subtype in ("task_started", "task_complete", "turn_aborted", "token_count", "item_completed")):
             self.meter.line = line
             self.meter.consume(event, metering_only=True)
         counted_tool = kind == "response_item" and subtype in ("function_call", "custom_tool_call")
         item = payload.get("item")
-        command = kind == "event_msg" and subtype == "item_completed" and isinstance(item, dict) and item.get("type") == "CommandExecution"
+        command_item = kind == "event_msg" and isinstance(item, dict) and item.get("type") == "CommandExecution"
+        turn = payload.get("turn_id")
+        turn = turn if isinstance(turn, str) else (self.meter.current_turn if len(self.meter.open_turns) <= 1 else None)
+        if command_item and subtype == "item_started" and isinstance(item.get("id"), str):
+            self.commands.starts[turn, item["id"]] = (line, item.get("command"), item.get("cwd"))
+            return
+        command = command_item and subtype == "item_completed"
         measured = (usage(payload["info"].get("total_token_usage"))
                     if kind == "event_msg" and subtype == "token_count" and isinstance(payload.get("info"), dict)
                     else None)
         if kind not in ("turn_context", "compacted") and not (counted_tool or command) and measured is None:
             return
         if command and isinstance(item.get("id"), str):
-            turn = payload.get("turn_id")
-            key = (turn if isinstance(turn, str) else self.meter.current_turn, item["id"])
+            key = (turn, item["id"])
             if key in self.command_ids:
                 return
             self.command_ids.add(key)
@@ -170,7 +182,11 @@ class ChatMetrics:
             day["last_activity"] = max(day["last_activity"] or local, local)
         if command:
             _, first = command_info(item.get("command"))
-            status, _ = tool_outcome(item)
+            status, code = tool_outcome(item)
+            evidence = self.commands.completed(payload, item, turn, line, self.meter.ts, status, code)
+            add_task_metrics(self.task, evidence)
+            if day is not None:
+                add_task_metrics(day["task"], evidence)
             for name in command_programs(item, first):
                 add_program(self.programs, name, 1, int(status == "failed"), line)
                 if day is not None:
@@ -179,6 +195,8 @@ class ChatMetrics:
             turn = payload.get("turn_id")
             if isinstance(turn, str):
                 self.turns.add(turn)
+                if isinstance(payload.get("cwd"), str):
+                    self.commands.turn_dirs[turn] = payload["cwd"]
                 if day is not None:
                     day["turns"].add(turn)
             if isinstance(payload.get("model"), str):
@@ -230,7 +248,21 @@ class ChatMetrics:
         meter.requests = [dict(row) for row in self.meter.requests]
         meter.events = [dict(row) for row in self.meter.events]
         meter.counts = self.meter.counts.copy()
-        daily = defaultdict(day_metrics, {key: dict(day, model_usage={}) for key, day in self.daily.items()})
+        daily = defaultdict(day_metrics, {key: dict(day, model_usage={}, task=dict(day["task"], tests=dict(day["task"]["tests"])))
+                                          for key, day in self.daily.items()})
+        task = dict(self.task, tests=dict(self.task["tests"]))
+        for turn in meter.turns.values():
+            duration = turn.get("duration_ms")
+            if not turn["end"]:
+                continue
+            ended = timestamp(turn["end"])
+            day = daily[ended.date().isoformat()]
+            day["last_activity"] = max(day["last_activity"] or ended, ended)
+            for metrics in (task, day["task"]):
+                metrics["ended_turns"] += 1
+                if duration is not None:
+                    metrics["duration_ms"] += duration
+                    metrics["timed_turns"] += 1
         totals, baseline = self.totals, self.baseline
         meter.resolve_requests()
         peak = None
@@ -294,7 +326,7 @@ class ChatMetrics:
             totals = {key: (totals[key] - baseline[key] if totals[key] is not None and baseline[key] is not None
                             and totals[key] >= baseline[key] else None) for key in TOKEN_KEYS}
         return {"totals": totals, "daily": daily, "turns": len(self.turns), "tools": self.tools, "programs": self.programs, "compactions": self.compactions,
-                "model": self.model, "model_usage": models, "partial": self.inherited, "peak_occupancy": peak, "latest_compaction": compaction_anchor(self.latest_compaction),
+                "model": self.model, "model_usage": models, "task": task, "partial": self.inherited, "peak_occupancy": peak, "latest_compaction": compaction_anchor(self.latest_compaction),
                 "input_readings": input_readings, "known_windows": known_windows}
 
     def refresh(self, state):
@@ -318,6 +350,7 @@ def measured_period(daily, start, end):
     for day in dates:
         row = daily[day]
         combined["tokens"].update(row["tokens"])
+        add_task_metrics(combined["task"], row["task"])
         combined["turns"].update(row["turns"])
         combined["tools"].update(row["tools"])
         for name, program in row["programs"].items():
@@ -529,6 +562,7 @@ class Insights:
                 peak_occupancy=view["peak_occupancy"], latest_compaction=view["latest_compaction"],
                 input_readings=view["input_readings"], known_windows=view["known_windows"],
                 model_usage=list(view["model_usage"].values()),
+                task=view["task"],
                 model=view["model"] or metrics["model"], partial=view["partial"],
             )
             sessions.append(session)
