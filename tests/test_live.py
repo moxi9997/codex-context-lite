@@ -336,6 +336,8 @@ class LiveTests(unittest.TestCase):
 
         self.assertEqual(report(days=1)['sessions'], [])
         recent = report(meter_days=1)
+        self.assertEqual(datetime.fromisoformat(recent['sessions'][0]['modified_at']),
+                         datetime(1970, 1, 1, 0, 1, 40, tzinfo=timezone.utc))
         self.assertEqual(recent['period']['start'], noon.date().isoformat())
         self.assertEqual(recent['totals'], u(50, 20, 10, 4))
         self.assertEqual(recent['tool_calls'], 1)

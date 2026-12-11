@@ -2,7 +2,7 @@
 import copy
 import hashlib
 from collections import Counter, defaultdict
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from . import __version__
 from .activity import command_info, command_programs, tool_outcome
@@ -464,7 +464,7 @@ class Insights:
         failures = 0
         active_keys = set()
         for row in self.store.chats():
-            modified = datetime.fromtimestamp(row["modified"] / 1e9).astimezone()
+            modified = datetime.fromtimestamp(row["modified"] / 1e9, tz=timezone.utc).astimezone()
             if earliest and modified.date() < earliest:
                 continue
             key = row["source_id"]
