@@ -10,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .activity import ActivityLog, activity_anchor
+from .trace import TraceIndex
 from .residency import tool_residency
 from .retries import longest_failure_streak
 from .speed import ReplySpeeds, speed_totals
@@ -232,6 +233,7 @@ class Analyzer:
         self.ts = None
         self.warnings = []
         self.activity = ActivityLog()
+        self.trace = TraceIndex()
         self.clock = LocalClock()
         self.reply_speeds = ReplySpeeds()
 
@@ -414,6 +416,7 @@ class Analyzer:
                 turn = None if ambiguous_owner else owner
                 speed = self.reply_speeds.record(p, self.line, turn, self.turn_models.get(turn))
         if not metering_only:
+            self.trace.record(self.line, typ, p, dt, owner)
             self.activity.consume(typ, p, self.line, self.ts, owner, speed)
         if typ == "session_meta":
             self.meta = {k: p.get(k) for k in ("id", "session_id", "cwd", "model_provider", "cli_version", "originator", "parent_thread_id", "source", "history_base")}
@@ -745,7 +748,7 @@ class Analyzer:
         untimed = []
         for row in self.activity.visible():
             if row["kind"] == "tool" and row["line"] not in timed_lines:
-                untimed.append(row["line"])
+                untimed.append([row["line"], row["turn_id"]])
             turn = self.turns.get(row["turn_id"])
             if turn and row["kind"] == "user" and not turn["user_preview"]:
                 turn["user_preview"] = row["preview"][:200]
@@ -773,8 +776,9 @@ class Analyzer:
                           "request_input_sum": input_categories},
             "requests": self.requests, "items": self.items, "events": self.events,
             "tool_residency": tool_residency(self.items, self.requests, self.events),
-            "tool_intervals": intervals,
-            "untimed_tool_lines": untimed,
+            "tool_intervals": intervals, "phase_intervals": list(self.trace.spans),
+            "log_types": list(self.trace.types), "log_rows": list(self.trace.rows),
+            "untimed_tool_lines": [row[0] for row in untimed], "untimed_tools": untimed,
             "failure_points": [{"line": r["line"], "result_line": r.get("failed_at_line", r.get("updated_line", r["line"])),
                                 "name": r["label"], "anchor": activity_anchor(r)} for r in self.activity.failure_rows()],
             "failure_streak": longest_failure_streak(self.activity.retry_groups()),

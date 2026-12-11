@@ -394,7 +394,7 @@ def main(argv=None):
             out = Path(args.html or "codex-context-report.html").expanduser()
         if out:
             validate_output(out, source, home)
-        report = Insights(SessionStore(home)).report(args.days, meter_days=args.meter_days) if aggregate else analyze(source)
+        report = Insights(SessionStore(home)).report(args.days, meter_days=args.meter_days, include_phases=out is not None) if aggregate else analyze(source)
         if args.prompt_input:
             report["prompt_input"] = prompt_input(report)
             if report["prompt_input"]["status"] != "ok":

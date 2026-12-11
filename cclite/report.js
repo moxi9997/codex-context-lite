@@ -911,7 +911,10 @@
         links.append(button);
       }
       const actions = element('td');
-      actions.append(links);
+      const simulate = element('button', 'diagnostic-link', '摘要试算');
+      simulate.type = 'button';
+      simulate.onclick = () => diagnostics.openTrim(row.source_index);
+      actions.append(links, simulate);
       tr.append(name, element('td', 'num', number(row.requests)),
         element('td', 'num', '≈' + number(row.token_requests_estimate)), actions);
       host.append(tr);
@@ -1198,6 +1201,7 @@
     else if (prior.window !== request.window) markers.push('窗口变化');
     if (cuts.length) markers.push('区间内 ' + cuts.length + ' 次压缩');
     setText('cacheBoundaries', markers.join(' · '));
+    diagnostics.compare(prior, request);
     const list = $('cacheTopChanges');
     list.replaceChildren();
     for (const item of changes.slice(0, 3)) {
@@ -1213,6 +1217,9 @@
   function renderBrowser() {
     const event = selectedCompaction();
     const detailed = changesOnly || !!event;
+    const traceRequest = report.requests[selectedStep - 1] || report.requests.at(-1);
+    $('requestTrace').hidden = !!event || !traceRequest?.turn_id;
+    $('requestTrace').onclick = () => diagnostics.openWall(traceRequest.turn_id);
     $('browserReading').hidden = Boolean(event) || selectedStep == null;
     $('browserCard').dataset.changes = String(detailed);
     $('browserCard').dataset.compaction = String(!!event);
@@ -1315,6 +1322,12 @@
       full.textContent = '读取全文';
       full.disabled = false;
       full.onclick = () => expand(original, pre, full);
+      detail.querySelector('.trim-this-output')?.remove();
+      if (diagnostics.canTrim(original.index)) {
+        const trim = element('button', 'diagnostic-link trim-this-output', '试算这份输出');
+        trim.type = 'button'; trim.onclick = () => diagnostics.openTrim(original.index);
+        full.after(trim);
+      }
     }
     const selected = Number(detail.querySelector('.source-picker')?.value);
     detail.querySelector('.source-picker')?.remove();
@@ -1770,6 +1783,7 @@
     cachedView = null;
     cachedCompaction = null;
     if (changed) {
+      document.dispatchEvent(new Event('context-source-change'));
       window.ContextSnippet.close();
       closeReplay(false);
       residencyOrigin = null;
@@ -1806,6 +1820,7 @@
     $('compareRequests').disabled = count < 2;
     rebuildGroups();
     explorer.update(changed);
+    diagnostics.refresh(changed);
     if (changed || !hadData || (atEnd && !selectedStep && !activeEvent)) start = Math.max(0, groups.length - windowSize());
     if (report.view === 'activity') {
       renderSessionTitle();
@@ -1998,10 +2013,41 @@
     update(next);
   }
 
-  window.ContextReport = {update, applyPatch, selectTab, clearSlowOrigin, openInsightTarget, get: () => report,
+  function navigationState() {
+    const tab = reportTabs.find(t => t.getAttribute('aria-selected') === 'true');
+    return {tab, step:report.requests[selectedStep - 1], base:report.requests[comparisonStep - 1], category,
+      changesOnly, comparingCache, compactionLine, start, itemPage, timelineOrigin, residencyOrigin,
+      range:explorer.bounds(), rangeOpen:$('rangeAnalysis').open, wallOpen:$('phaseTrace').open,
+      wallScope:$('traceScope').value, wallTurn:$('traceTurn').value, wallLane:$('traceLane').value, activity:tab === $('activityTab') ? window.ContextActivity.navigationState() : null,
+      focus:document.activeElement, top:window.scrollY};
+  }
+  function restoreNavigation(state) {
+    if (!state?.tab) return;
+    selectTab(state.tab);
+    if (state.activity) window.ContextActivity.restoreNavigation(state.activity);
+    selectedStep = updatedStep(state.step); comparisonStep = updatedStep(state.base);
+    ({category, changesOnly, comparingCache, compactionLine, start, itemPage, timelineOrigin, residencyOrigin} = state);
+    $('returnTimeline').hidden = !timelineOrigin; $('returnResidency').hidden = !residencyOrigin;
+    const saved = state.range;
+    if (saved && explorer.bounds() !== saved) {
+      const a = updatedStep(saved.first), b = updatedStep(saved.last);
+      if (a && b) explorer.choose(a,b);
+    } else if (!saved && explorer.bounds()) $('rangeClear').click();
+    $('rangeAnalysis').open = state.rangeOpen; $('phaseTrace').open = state.wallOpen;
+    $('traceScope').value = state.wallScope; $('traceTurn').value = state.wallTurn; $('traceLane').value = state.wallLane;
+    diagnostics.wall();
+    if (report.view !== 'activity') { renderBrowser(); renderBrief(); drawTimeline(); }
+    (state.focus?.isConnected ? state.focus : state.tab).focus({preventScroll:true});
+    window.scrollTo(0, state.top);
+  }
+  window.ContextReport = {navigationState, restoreNavigation,
+    jumpRange(a,b) { explorer.choose(a,b); diagnostics.openWall(null); },
+    jumpRequest(r) { pickStep(r.step, true); selectTab($('browserTab'), $('browserTitle')); },
+    prepareCapacity:() => explorer.capacity(), line:line => diagnostics.showLine(line), update, applyPatch, selectTab, clearSlowOrigin, openInsightTarget, get: () => report,
     setExpand(handler) { expandInPanel = handler; }, setReplay(handler) { loadReplay = handler; }};
   const explorer = createRequestExplorer({getReport:() => report, element, svg, number, percent, measuredTime,
     cacheReading, updatedStep, snapshotLine, openResidency,
+    rangeChanged:() => { diagnostics.wall(); diagnostics.trim(); }, capacityChanged:() => diagnostics.trim(),
     openRequest(request) {
       rememberTimeline();
       pickStep(request.step, true);
@@ -2009,6 +2055,10 @@
     },
     compareCache:(a, b) => openComparison(a, b, '', true),
     openActivity:row => window.ContextActivity.openLine(row)});
+  const diagnostics = createTimelineDiagnostics({getReport:() => report, bounds:explorer.bounds,
+    number, cacheReading, snapshotLine, element, prepareCapacity:explorer.capacity, selectTimeline:() => selectTab($('timelineTab')),
+    openRequest:r => { rememberTimeline(); pickStep(r.step, true); selectTab($('browserTab'), $('browserTitle')); },
+    compareCache:(a,b) => openComparison(a,b,'',true)});
   update(report);
   if (typeof ResizeObserver === 'function') new ResizeObserver(drawTimeline).observe($('timeline'));
   else window.addEventListener('resize', drawTimeline);

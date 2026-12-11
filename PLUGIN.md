@@ -1,5 +1,7 @@
 # Codex Context Lite 本地插件
 
+**0.6.8** 可在单会话面板顶部点击「查找 / 跳转」，直接输入请求号、日志行或请求范围。时间线支持四轨耗时、缓存命中变化和单份工具输出摘要试算。左栏「会话汇总」的同任务 A/B 对照可分别选择两个阶段和各自的验收记录。[使用说明](README.md#068-的阶段诊断)
+
 0.6.7 在 **时间线** 增加「选区分析」和「目标窗口容量试算」，在 **概览** 增加可回到原始记录的「诊断线索」。侧栏 **会话汇总 → 同任务 A/B 对照** 可以手动选两个会话核对测试结果。四个入口也可在对应的离线 HTML 中使用。[读数和覆盖范围](README.md#067-的四个诊断入口)
 
 0.6.6 支持在 **时间线或浏览器 → 导出脱敏片段** 保存选中的请求与对照读数。双击导出的 HTML 即可定位到原选点，模型以片段内代号显示。宿主支持文件下载时可点「保存 HTML」，也可用「复制 HTML」把片段存为本地文件。[MCP Apps 文件下载接口](https://apps.extensions.modelcontextprotocol.io/api/classes/app.App.html#downloadfile)
@@ -52,8 +54,8 @@ py -3 scripts/build_plugin.py --platform windows
 
 默认输出 `dist/codex-context-lite-marketplace/`，以及对应平台的 ZIP：
 
-- `codex-context-lite-plugin-0.6.7-macos.zip` 使用 `python3 -B`。
-- `codex-context-lite-plugin-0.6.7-windows.zip` 使用 `py -3 -B`，需要已安装 Python 3.9+ 和 Python Launcher。
+- `codex-context-lite-plugin-0.6.8-macos.zip` 使用 `python3 -B`。
+- `codex-context-lite-plugin-0.6.8-windows.zip` 使用 `py -3 -B`，需要已安装 Python 3.9+ 和 Python Launcher。
 
 两种包的分析与 UI 代码相同，区别仅是本地 Python 启动命令。构建器也能在 macOS 生成 Windows 包，例如 `python3 scripts/build_plugin.py --platform windows --out-dir dist/windows`。测试所需的绝对路径不会进入包。
 

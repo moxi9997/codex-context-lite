@@ -122,9 +122,10 @@ def main():
                     assert f'data-version="{__version__}"' in body and f'id="{control}"' in body
                     if uri == panel['_meta']['ui']['resourceUri']:
                         assert all(f'id="{node}"' in body for node in ('timelineSnippet','browserSnippet','snippetFormat',
-                                                                       'capacity', 'rangeAnalysis', 'sessionFindings'))
+                                                                       'capacity', 'rangeAnalysis', 'sessionFindings',
+                                                                       'phaseTrace', 'cacheIncidents', 'trimOutput', 'findGo'))
                     else:
-                        assert 'id="taskCompare"' in body
+                        assert 'id="taskCompare"' in body and 'id="phaseConfirm"' in body
                 day = home/'sessions'/'2026'/'01'/'01'
                 day.mkdir(parents=True,exist_ok=True)
                 meta = dict(META,payload=dict(META['payload'],id=tid,session_id=tid))
@@ -325,7 +326,20 @@ def main():
                 match, = panel_call('context_activity', query='#' + str(retry['latest']['line']), generation=generation,
                                     anchor=retry['latest']['anchor'])['entries']
                 assert match['exit_code'] == 0 and match['result_excerpt'] == 'native retry result'
+                with path.open('ab') as stream:
+                    stream.write(encoded([event('event_msg', {'type':'item_completed', 'turn_id':'tools',
+                        'started_at_ms':1767225612000, 'completed_at_ms':1767225612025,
+                        'item':{'type':'Reasoning', 'id':'timed-item'}})]))
+                history = panel_call('context_snapshot', source_id=current['source_id'], view='history')['report']
+                span = history['phase_intervals'][-1]
+                record_type = history['log_rows'][span['line'] - 1][0]
+                assert history['log_types'][record_type] == 'event_msg.item_completed.Reasoning'
+                assert span['end_ms'] - span['start_ms'] == 25
+                phase = panel_call('context_insights', phase_source=current['source_id'])
+                assert phase['source_id'] == current['source_id']
+                assert any(r[2] == 'command' and r[5] == 0 and r[7] == retry['origin']['result_line'] for r in phase['points'])
                 result = {'scope':'temporary CODEX_HOME only','desktop_ui_tested':False,
+                          'phase_clock_to_source_verified':True, 'scoped_retry_evidence_verified':True,
                           'snippet_controls_and_offline_template_delivered':True,
                           'failed_command_to_later_result_verified':True,
                           'ranked_tool_output_to_snapshot_verified':True,

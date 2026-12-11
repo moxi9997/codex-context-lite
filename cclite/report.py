@@ -22,19 +22,20 @@ def render_html(report, *, entrypoint=None):
     overview = report.get("kind") == "insights"
     panel = entrypoint is not None
     activity = "" if overview else (root / "activity.js").read_text(encoding="utf-8")
-    script = "" if overview else "\n".join((root / name).read_text(encoding="utf-8") for name in ("explore.js", "report.js"))
+    script = "" if overview else "\n".join((root / name).read_text(encoding="utf-8") for name in ("diagnostics.js", "explore.js", "report.js"))
     snippet = ""
     if not overview:
         specification = {"template": TEMPLATE.read_text(encoding="utf-8"), "usage": USAGE_FIELDS, "kinds": EVENT_KINDS}
         snippet = ('<script id="snippetFormat" type="application/json">' + script_json(specification) + '</script>\n'
                    + '<script>\n' + (root / "snippet.js").read_text(encoding="utf-8") + '\n</script>')
-    insights = (root / "insights.js").read_text(encoding="utf-8") if overview or panel else ""
+    insights = "\n".join((root / name).read_text(encoding="utf-8") for name in ("phases.js", "insights.js")) if overview or panel else ""
     bridge = (root / "panel.js").read_text(encoding="utf-8") if panel else ""
     return (template.replace("__REPORT_VERSION__", __version__)
             .replace("__PANEL_ENTRYPOINT__", entrypoint or "")
             .replace("__REPORT_STYLES__", styles)
             .replace("__ACTIVITY_SCRIPT__", activity)
             .replace("__REPORT_SCRIPT__", script)
+            .replace("__NAVIGATION_SCRIPT__", (root / "navigation.js").read_text(encoding="utf-8"))
             .replace("__INSIGHTS_SCRIPT__", "<script>\n" + insights + "\n</script>" if insights else "")
             .replace("__PANEL_SCRIPT__", "<script>\n" + bridge + "\n</script>" if panel else "")
             .replace("__SNIPPET_SCRIPT__", snippet)

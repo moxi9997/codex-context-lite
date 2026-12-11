@@ -46,6 +46,7 @@
   const observations = new Map();
   const views = ['activity', 'history', 'browser'];
   let loaded = -1, wanted = 0;
+  api.hasBinding = () => loaded >= 0 && binding !== null;
   function tabView(id) { return id === 'activityTab' ? 0 : id === 'browserTab' ? 2 : 1; }
   function syncLoading(message) {
     const tab = document.querySelector('.report-tabs [aria-selected="true"]');
@@ -123,6 +124,7 @@
       if (!source) currentSource = null;
       updatePickerTooltip();
       status(data.message || '未绑定会话。', 'unbound');
+      document.dispatchEvent(new CustomEvent('context-load-error', {detail:'当前面板未绑定会话。'}));
       return;
     }
     if (!['reset', 'patch', 'unchanged'].includes(data.kind)) return;
@@ -200,7 +202,12 @@
         const data = await call('context_insights', args);
         if (started !== epoch) return;
         if (data.kind !== 'unchanged') {
-          insights.render(data, openInsightChat, selectMeterDate, args => call('context_search', args));
+          insights.render(data, openInsightChat, selectMeterDate, args => call('context_search', args), phase_source => {
+            const scope = {phase_source};
+            if (meterDate) scope.meter_date = meterDate;
+            else if (days) scope.meter_days = days;
+            return call('context_insights', scope);
+          });
           revision = data.revision;
         }
         byId('insightsView').removeAttribute('aria-busy');
@@ -238,6 +245,7 @@
       failures = Math.min(5, failures + 1);
       status('更新失败，保留上次数据：' + error.message, 'error');
       syncLoading('读取失败，点击「刷新」重试。');
+      document.dispatchEvent(new CustomEvent('context-load-error', {detail:'读取失败，请重试。'}));
     } finally {
       busy = false;
       if (!stopped && (started !== epoch || (source !== allSessions && loaded >= 0 && wanted > loaded && !failures))) setTimeout(refresh, 0);
@@ -295,6 +303,7 @@
   }
   function select(value, target = null) {
     window.ContextSnippet.close();
+    document.dispatchEvent(new Event('context-source-change'));
     epoch++;source = value || (sidebar ? allSessions : null);revision = null;binding = null;fullTexts.clear();failures = 0;
     pendingTarget = target;
     loaded = -1;

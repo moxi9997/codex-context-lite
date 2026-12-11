@@ -137,6 +137,8 @@ class ChatMetrics:
         self.programs = {}
         self.command_ids = set()
         self.commands = CommandEvidence()
+        self.phase_markers = []
+        self.reply_markers = {}
         self.task = task_metrics()
         self.compactions = 0
         self.model = None
@@ -155,11 +157,29 @@ class ChatMetrics:
                 kind == "event_msg" and subtype in ("task_started", "task_complete", "turn_aborted", "token_count", "item_completed")):
             self.meter.line = line
             self.meter.consume(event, metering_only=True)
+        if kind == "turn_context" or kind == "event_msg" and subtype in ("task_started", "task_complete", "turn_aborted"):
+            self.phase_markers.append([line, self.meter.ts, "boundary"])
         counted_tool = kind == "response_item" and subtype in ("function_call", "custom_tool_call")
         item = payload.get("item")
         command_item = kind == "event_msg" and isinstance(item, dict) and item.get("type") == "CommandExecution"
         turn = payload.get("turn_id")
         turn = turn if isinstance(turn, str) else (self.meter.current_turn if len(self.meter.open_turns) <= 1 else None)
+        if (kind == "event_msg" and subtype == "item_completed" and isinstance(item, dict)
+                and item.get("type") == "AgentMessage"):
+            identity = item.get("id")
+            timing = (payload.get("started_at_ms"), payload.get("completed_at_ms"), payload.get("content_token_count"))
+            if isinstance(identity, str) and identity:
+                key = (turn, identity)
+            elif all(type(value) is int for value in timing):
+                key = (turn, *timing)
+            else:
+                key = ("line", line)
+            sample = self.meter.reply_speeds.samples.get(key)
+            if sample:
+                self.reply_markers[key] = [sample["line"], sample["completed_at"], "reply",
+                                           sample["content_tokens"], sample["duration_ms"]]
+            else:
+                self.reply_markers.setdefault(key, [line, self.meter.ts, "reply", None, None])
         if command_item and subtype == "item_started" and isinstance(item.get("id"), str):
             self.commands.starts[turn, item["id"]] = (line, item.get("command"), item.get("cwd"))
             return
@@ -184,6 +204,12 @@ class ChatMetrics:
             _, first = command_info(item.get("command"))
             status, code = tool_outcome(item)
             evidence = self.commands.completed(payload, item, turn, line, self.meter.ts, status, code)
+            label = next((t["label"] for t in evidence.get("tests", {}).values()), "命令执行")
+            outcome = status
+            if status == "completed" and code is None and item.get("status") not in ("success", "succeeded"):
+                outcome = None
+            self.phase_markers.append([line, self.meter.ts, "command", label, outcome, code,
+                                       evidence.get("identified", 0), evidence.get("retry_of"), evidence.get("uncertain_of")])
             add_task_metrics(self.task, evidence)
             if day is not None:
                 add_task_metrics(day["task"], evidence)
@@ -265,6 +291,7 @@ class ChatMetrics:
                     metrics["timed_turns"] += 1
         totals, baseline = self.totals, self.baseline
         meter.resolve_requests()
+        points = [*self.phase_markers, *self.reply_markers.values()]
         peak = None
         models = {}
         input_readings = known_windows = 0
@@ -290,6 +317,8 @@ class ChatMetrics:
                     day["known_windows"] += 1
                     day["peak_occupancy"] = higher_occupancy(day["peak_occupancy"], anchor)
             pair = cache_pair(request["usage"])
+            points.append([request.get("token_count_line", request["line"]), metered_at, "request",
+                           pair[0] - pair[1] if pair else None])
             output = request["usage"]["output_tokens"]
             reading = {"requests": 1, "uncached_input_tokens": pair[0] - pair[1] if pair else None,
                        "output_tokens": output, "uncached_readings": int(pair is not None),
@@ -325,7 +354,7 @@ class ChatMetrics:
             # observed increases after the first measurement in the fork.
             totals = {key: (totals[key] - baseline[key] if totals[key] is not None and baseline[key] is not None
                             and totals[key] >= baseline[key] else None) for key in TOKEN_KEYS}
-        return {"totals": totals, "daily": daily, "turns": len(self.turns), "tools": self.tools, "programs": self.programs, "compactions": self.compactions,
+        return {"phase_points": sorted(points, key=lambda r: r[0]), "totals": totals, "daily": daily, "turns": len(self.turns), "tools": self.tools, "programs": self.programs, "compactions": self.compactions,
                 "model": self.model, "model_usage": models, "task": task, "partial": self.inherited, "peak_occupancy": peak, "latest_compaction": compaction_anchor(self.latest_compaction),
                 "input_readings": input_readings, "known_windows": known_windows}
 
@@ -478,7 +507,7 @@ class Insights:
         self.store = store
         self.cache = {}
 
-    def report(self, days=None, *, meter_days=None, meter_date=None, since=None):
+    def report(self, days=None, *, meter_days=None, meter_date=None, since=None, phase_source=None, include_phases=False):
         today = date.today()
         if sum(value is not None for value in (days, meter_days, meter_date)) > 1:
             raise ValueError("请选择一种会话统计范围。")
@@ -521,6 +550,15 @@ class Insights:
         self.cache = {key: value for key, value in self.cache.items() if key in active_keys}
         digest.update(str(failures).encode("ascii"))
         revision = digest.hexdigest()
+        def phase_points(metrics):
+            rows = metrics["phase_points"]
+            return [r for r in rows if r[1] and period["start"] <= r[1][:10] <= period["end"]] if period else rows
+
+        if phase_source is not None:
+            for row, _, metrics in sources:
+                if row["source_id"] == phase_source:
+                    return {"kind": "phase", "revision": revision, "source_id": phase_source, "points": phase_points(metrics)}
+            raise ValueError("所选会话已移出当前范围。")
         if since == revision:
             return {"kind": "unchanged", "revision": revision}
 
@@ -565,6 +603,8 @@ class Insights:
                 task=view["task"],
                 model=view["model"] or metrics["model"], partial=view["partial"],
             )
+            if include_phases:
+                session["phase_points"] = phase_points(metrics)
             sessions.append(session)
             project_sessions[cwd].append(session)
         daily = defaultdict(Counter)

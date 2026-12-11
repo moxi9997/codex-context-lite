@@ -520,6 +520,64 @@ el('timelineTab').click();el('timelineSnippet').click();
 check('timeline offers the same selection without loading original text',()=>el('snippetDialog').open&&el('snippetScope').textContent.includes('R3，对照 R1'));
 api.update(original);
 check('changing source dismisses the captured export',()=>!el('snippetDialog').open);
+// Disjoint residencies, measured overlaps, source jumps and ordered cache evidence.
+const originMs=Date.parse('2026-01-02T12:00:00Z');
+const iso=ms=>new Date(originMs+ms).toISOString();
+const reads=[90,20,95,30,99].map((cached,i)=>({...requests[0],turn_id:'lane',step:i+1,line:(i+1)*5,context_line:(i+1)*5,
+  model:i<4?'A':'B',response_id:'meter-'+i,input_tokens:100,window:200,metered_at:iso(i*100),timestamp:iso(i*100),
+  compaction:false,usage:{cached_input_tokens:cached,output_tokens:0}}));
+const span=(lane,line,a,b)=>({lane,line,turn_id:'lane',start_ms:originMs+a,end_ms:originMs+b});
+const laneReport={...original,path:'trace-fixture',requests:reads,
+  source_snapshot:{...original.source_snapshot,generation:'lanes'},
+  turns:[{...original.turns[0],turn_id:'lane',start:iso(0),end:iso(400)}],summary:{...original.summary,lines:25,current_window:200},
+  items:[item(0,1,'system','first',10,9),item(1,1,'tool','same',25,13),item(2,9,'system','second',12)],
+  events:[],tool_intervals:[{...span('tool',7,20,80),source:'item',name:'tool'}],untimed_tools:[[8,'lane']],
+  phase_intervals:[span('reasoning',6,-20,40),span('reply',12,100,120),span('compaction',9,60,110)],
+  log_types:['response_item.message','event_msg.item_completed.ContextCompaction'],
+  log_rows:Array.from({length:25},(_,i)=>i===15?null:[Number(i===8),originMs+i]),
+  tool_residency:{top:[],sources:[[1,1,'tool',25,[[0,2],[3,4]]]],measured_requests:5,outputs:1,missing_histories:1}};
+api.update(laneReport);el('timelineTab').click();el('rangeFirst').value=1;el('rangeLast').value=3;el('rangeApply').click();
+el('rangeTrace').click();
+check('wall clock clips and unions overlapping lanes, exposes unknown time',()=>el('traceCoverage').textContent.includes('跨度 200 ms · 四轨并集 120 ms · 未观测 80 ms · 缺少起止 1')&&el('traceTracks').children.length===4);
+const traceLink=el('traceEntries').querySelector('[data-trace-line="9"]');traceLink.focus();
+const beforeScroll=window.scrollY;traceLink.click();
+check('wall segment opens the true completion record',()=>el('lineDialog').open&&el('lineTitle').textContent.includes('L9')&&el('lineFields').textContent.includes('item_completed.ContextCompaction'));
+el('lineClose').click();await new Promise(r=>setTimeout(r,10));
+check('closing source restores focus scroll and range',()=>{
+  if (document.activeElement?.dataset.traceLine!=='9'||!el('traceEntries').contains(document.activeElement)||
+      Math.abs(window.scrollY-beforeScroll)>=2||el('rangeFirst').value!=='1'||el('rangeLast').value!=='3')
+    throw Error('focus '+document.activeElement?.outerHTML.slice(0,160)+' scroll '+window.scrollY+'/'+beforeScroll);
+  return true;});
+const jumpTo=value=>{el('findOpen').click();el('findQuery').value=value;el('findGo').click();};
+document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}));
+check('keyboard opens a visible panel-local jump dialog',()=>el('findDialog').open&&document.activeElement===el('findQuery'));
+el('findQuery').value='L16';el('findGo').click();
+check('unparsed line does not land on a neighbor',()=>el('findDialog').open&&el('findStatus').textContent.includes('无可定位'));
+el('findQuery').value='R2';el('findGo').click();
+check('jump selects the exact request from the timeline',()=>active('browserTab')&&el('browserPosition').textContent.startsWith('R2 · L10'));
+el('requestTrace').click();
+check('request links directly to its own turn clock',()=>active('timelineTab')&&el('traceTurn').value==='lane'&&el('traceCoverage').textContent.includes('跨度 400 ms'));
+el('findBack').click();
+check('jump back retains the original selection',()=>active('timelineTab')&&el('rangeFirst').value==='1'&&el('rangeLast').value==='3');
+jumpTo('目标窗口');el('capacityPreset').value='custom';el('capacityPreset').dispatchEvent(new Event('input'));
+el('capacityInput').value=80;el('capacityInput').dispatchEvent(new Event('input'));
+el('trimOutput').open=true;await new Promise(r=>setTimeout(r,20));el('trimSource').value='1';el('trimKeep').value=5;el('trimKeep').dispatchEvent(new Event('input'));
+check('only observed resident requests are rescued at exact fit',()=>{
+  if (el('trimLinks').children.length!==3||[...el('trimLinks').children].map(x=>x.textContent.split(' ')[0]).join(',')!=='R1,R2,R4'||
+      !el('trimStatus').textContent.includes('≈60 Token·请求')||reads[1].input_tokens!==100)
+    throw Error(el('trimStatus').textContent+' · '+el('trimLinks').textContent);
+  return true;});
+el('trimKeep').value=26;el('trimKeep').dispatchEvent(new Event('input'));
+check('invalid summary budget clears previous results',()=>el('trimLinks').children.length===0&&el('trimStatus').textContent.includes('整数'));
+el('cacheIncidents').open=true;await new Promise(r=>setTimeout(r,20));el('incidentRows').firstChild.click();
+check('cache incident compares ordered changed header and observed recovery',()=>el('comparisonPair').textContent.includes('R1 → R2')&&
+  el('incidentDifference').textContent.includes('替换')&&el('incidentRecovery').textContent.includes('1 个可比请求后恢复 · R3'));
+el('timelineTab').click();el('incidentRows').children[1].click();
+check('cache recovery stops at a model change',()=>el('incidentRecovery').textContent.includes('停止核对 · 模型切换'));
+jumpTo('R2–R4');check('range syntax goes straight to its four-track selection',()=>el('traceScope').value==='range'&&el('traceCoverage').textContent.startsWith('R2–R4'));
+el('findBack').click();
+jumpTo('失败与重试');check('jump opens the failures workspace',()=>active('activityTab')&&document.querySelector('[data-filter="failure"]').getAttribute('aria-pressed')==='true');
+api.update(original);
 let pre=document.createElement('pre');pre.id='browser-check-results';pre.textContent=JSON.stringify(results);document.body.append(pre);
 })().catch(e=>{let pre=document.createElement('pre');pre.id='browser-check-results';pre.textContent=JSON.stringify([{name:'harness',ok:false,error:e.stack}]);document.body.append(pre)});
 </script>
@@ -625,6 +683,46 @@ def main():
                   if(document.activeElement!==target())throw Error('failure focus was lost');
                   result.verified=true;
                 } else result.skipped='no matched success';
+                const report=window.ContextReport.get(), historical=report.requests[1731];
+                const req=historical?.input_tokens===448590&&historical.window===475000 ? historical : report.requests[report.summary.peak?.step-1];
+                if(req && req.step>12 && req.step+2<=report.requests.length) {
+                  el('findOpen').click();el('findQuery').value='R'+req.step;el('findGo').click();
+                  if(!el('browserPosition').textContent.startsWith('R'+req.step+' · L'))throw Error('peak request jump');
+                  el('requestTrace').click();
+                  if(el('traceTurn').value!==req.turn_id)throw Error('turn clock');
+                  el('rangeFirst').value=req.step-12;el('rangeLast').value=req.step+2;el('rangeApply').click();el('rangeTrace').click();
+                  result.peak_step=req.step;result.wall=el('traceCoverage').textContent;
+                  el('traceLane').value='compaction';el('traceLane').dispatchEvent(new Event('change'));
+                  const mark=el('traceEntries').firstElementChild;
+                  if(mark) {
+                    mark.focus();const top=window.scrollY;mark.click();
+                    result.compaction_source=el('lineTitle').textContent;
+                    if(!el('lineFields').textContent.includes('item_completed.ContextCompaction'))throw Error('wrong compaction record');
+                    el('lineClose').click();await new Promise(r=>setTimeout(r,20));
+                    if(document.activeElement?.dataset.traceLine!==mark.dataset.traceLine||Math.abs(window.scrollY-top)>1||
+                      Number(el('rangeFirst').value)!==req.step-12)throw Error('wall return lost its source or range');
+                    result.trace_return=true;
+                  }
+                  if(req.input_tokens===448590 && req.step===1732 && !(result.trace_return&&result.compaction_source.includes('12924')&&
+                     result.wall.includes('482,429 ms')&&result.wall.includes('328,294 ms')))throw Error('historical wall union');
+                  const top=report.tool_residency?.top[0];
+                  if(top) {
+                    el('overviewTab').click();el('residencyRows').firstElementChild.lastElementChild.lastElementChild.click();
+                    el('capacityScope').value='all';el('capacityScope').dispatchEvent(new Event('input'));
+                    el('capacityPreset').value='custom';el('capacityPreset').dispatchEvent(new Event('input'));
+                    el('capacityInput').value=Math.max(1, req.input_tokens-1);el('capacityInput').dispatchEvent(new Event('input'));
+                    el('trimKeep').value=0;el('trimKeep').dispatchEvent(new Event('input'));
+                    result.residency={line:top.line,requests:top.requests,token_requests:top.token_requests_estimate};
+                    if(!el('trimStatus').textContent.includes(top.requests+' 个可验证请求'))throw Error('residency scope');
+                    if(req===historical && top.line===9286 && !(top.requests===488&&el('trimLinks').textContent.includes('R1732')))throw Error('residency crossing');
+                  }
+                  el('cacheIncidents').open=true;await new Promise(r=>setTimeout(r,20));
+                  const incident=el('incidentRows').firstElementChild;
+                  if(incident) {
+                    result.cache_incident=incident.textContent;incident.click();
+                    if(!el('incidentDifference').textContent||!el('incidentRecovery').textContent)throw Error('cache evidence');
+                  }
+                }
               } catch(e){ result.error=e.message; }
               const pre=document.createElement('pre');pre.id='real-retry-check';pre.textContent=JSON.stringify(result);document.body.replaceChildren(pre);
             })();</script>"""

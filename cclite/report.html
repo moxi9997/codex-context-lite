@@ -17,6 +17,8 @@ __REPORT_STYLES__
         <h1 id="reportHeading">Context</h1>
         <p class="sub" id="sessionTitle"></p>
       </div>
+      <button id="findOpen" type="button" aria-haspopup="dialog">查找 / 跳转 <kbd id="findKey">Ctrl K</kbd></button>
+      <button id="findBack" type="button" hidden>← 返回跳转前</button>
       <button id="theme" type="button" aria-label="切换主题">切换主题</button>
       <button id="backToInsights" type="button" hidden>← 返回会话汇总</button>
       <div id="insightsControls" class="insights-controls" hidden>
@@ -168,9 +170,16 @@ __REPORT_STYLES__
         </div>
         <p class="meta" id="taskScope" role="status"></p>
         <div id="taskReadings" hidden>
-          <label>测试命令 <select id="taskTest"></select></label>
+          <label>对照范围 <select id="taskMode"><option value="whole">整段会话 · 同命令测试</option><option value="phase">手选阶段与验收记录</option></select></label>
+          <div id="taskWhole"><label>测试命令 <select id="taskTest"></select></label>
           <div class="table-scroll"><table><thead><tr><th>指标</th><th>A</th><th>B</th><th>B − A</th></tr></thead>
-            <tbody id="taskRows"></tbody></table></div>
+            <tbody id="taskRows"></tbody></table></div></div>
+          <section id="taskPhases" hidden>
+            <div id="phaseSides" class="grid2"></div>
+            <label><input type="checkbox" id="phaseConfirm"> 我已核对两段的任务目标和验收标准一致</label>
+            <p id="phaseStatus" class="meta" role="status"></p>
+            <div class="table-scroll"><table><thead><tr><th>阶段指标</th><th>A</th><th>B</th><th>B − A</th></tr></thead><tbody id="phaseRows"></tbody></table></div>
+          </section>
         </div>
       </div>
     </details>
@@ -262,7 +271,7 @@ __REPORT_STYLES__
     <section class="card" id="slowTurns" aria-labelledby="slowHeading" hidden>
       <div class="head"><h2 id="slowHeading">慢轮次</h2>
         <label>排序 <select id="slowSort"><option value="duration_ms">轮次总耗时</option><option value="ttft_ms">首个 Token 耗时</option></select></label></div>
-      <div class="body"><div class="diagnostic-controls"><label>轮次 <select id="slowTurn"></select></label><span class="meta" id="ttftDistribution"></span></div>
+      <div class="body"><div class="diagnostic-controls"><label>轮次 <select id="slowTurn"></select></label><button id="slowTrace" type="button">查看本轮耗时</button><span class="meta" id="ttftDistribution"></span></div>
         <p id="slowReading"></p><div id="toolWaterfall" role="img" aria-label="工具运行区间"></div>
         <div class="time-axis" id="toolTimeAxis" hidden></div>
         <div id="longestTools" class="meta"></div></div>
@@ -393,6 +402,7 @@ __REPORT_STYLES__
           <label>到 R <input id="rangeLast" type="number" min="1" step="1"></label>
           <button type="button" id="rangeApply">应用选区</button><button type="button" id="rangeClear" disabled>清除</button>
         </div>
+        <button type="button" id="rangeTrace" hidden>查看选区四轨耗时</button>
         <p id="rangeCaption" class="meta" role="status">横向拖选柱形，或输入首末请求号。</p>
         <div id="rangeResults" hidden>
           <dl class="reading-grid" id="rangeMetrics"></dl>
@@ -400,6 +410,14 @@ __REPORT_STYLES__
           <div id="rangeEntries" class="evidence-links"></div>
           <div class="toolbar"><button type="button" id="rangePrev">上一页</button><span class="meta" id="rangePage"></span><button type="button" id="rangeNext">下一页</button></div>
         </div>
+      </details>
+      <details class="inline-details" id="phaseTrace"><summary>四轨耗时</summary>
+        <div class="diagnostic-controls"><label>时段 <select id="traceScope"><option value="turn">所选轮次</option><option value="range">请求选区</option></select></label>
+          <label id="traceTurnLabel">轮次 <select id="traceTurn"></select></label></div>
+        <p id="traceCoverage" role="status"></p><div id="traceTracks"></div>
+        <div class="diagnostic-controls"><label>查看记录 <select id="traceLane"><option value="">全部轨道</option><option value="reasoning">推理</option><option value="reply">正文回复</option><option value="tool">工具</option><option value="compaction">压缩</option></select></label>
+          <button id="tracePrev" type="button">上一页</button><span id="tracePage" class="meta"></span><button id="traceNext" type="button">下一页</button></div>
+        <div id="traceEntries" class="evidence-links"></div>
       </details>
       <details class="inline-details" id="capacity"><summary>目标窗口容量试算</summary>
         <div class="diagnostic-controls">
@@ -413,6 +431,19 @@ __REPORT_STYLES__
           <div class="table-scroll"><table><thead><tr><th>超窗请求</th><th>实测输入</th><th>超出 Token</th></tr></thead><tbody id="capacityRows"></tbody></table></div>
           <div class="toolbar"><button type="button" id="capacityPrev">上一页</button><span class="meta" id="capacityPage"></span><button type="button" id="capacityNext">下一页</button></div>
         </div>
+      </details>
+      <details class="inline-details" id="trimOutput"><summary>单份工具输出摘要试算</summary>
+        <p class="estimate-note">≈ estimate · 估算值，非官方分类统计</p>
+        <div class="diagnostic-controls"><label>原输出 <select id="trimSource"></select></label>
+          <label>保留的摘要 Token <input id="trimKeep" type="number" min="0" step="1" value="0"></label>
+          <button type="button" id="trimTarget">调整目标窗口</button></div>
+        <p id="trimStatus" role="status"></p><div id="trimLinks" class="evidence-links"></div>
+        <div class="toolbar"><button type="button" id="trimPrev">上一页</button><span class="meta" id="trimPage"></span><button type="button" id="trimNext">下一页</button></div>
+      </details>
+      <details class="inline-details" id="cacheIncidents"><summary>缓存命中变化</summary>
+        <div class="diagnostic-controls"><label>排序 <select id="incidentSort"><option value="fresh">未缓存输入增量</option><option value="hit">命中率降幅</option></select></label>
+          <button type="button" id="incidentPrev">上一页</button><span class="meta" id="incidentPage"></span><button type="button" id="incidentNext">下一页</button></div>
+        <div id="incidentRows" class="evidence-links"></div><p id="incidentCoverage" class="meta" role="status"></p>
       </details>
       <details class="inline-details" id="cacheDiagnostics"><summary>请求缓存诊断</summary>
         <div class="diagnostic-controls"><label>请求 <select id="cacheSort"><option value="amount">未缓存输入最多</option><option value="low">大输入、低命中</option></select></label>
@@ -434,6 +465,7 @@ __REPORT_STYLES__
     <div class="head">
       <div class="title-group"><h2 id="browserTitle" tabindex="-1">上下文浏览器</h2><span class="meta" id="browserPosition"></span><span class="meta" id="browserReading" hidden></span></div>
       <div class="toolbar">
+        <button id="requestTrace" type="button">查看本轮耗时</button>
         <button id="returnResidency" type="button" hidden>← 返回驻留排行</button>
         <button id="returnTimeline" type="button" hidden>← 返回时间线</button>
         <button id="browserSnippet" type="button" disabled>导出脱敏片段</button>
@@ -480,7 +512,7 @@ __REPORT_STYLES__
       <h3 id="cacheCompareTitle">缓存计量对比</h3><p id="cacheCompareReadings"></p>
       <p class="meta" id="cacheBoundaries"></p>
       <h4>最大的可见条目变化 <small class="meta">≈ estimate · 估算值，非官方分类统计</small></h4>
-      <ul id="cacheTopChanges"></ul>
+      <p id="incidentDifference"></p><p id="incidentRecovery" class="meta"></p><ul id="cacheTopChanges"></ul>
     </section>
     <div class="body browser">
       <div class="category-pane">
@@ -532,6 +564,12 @@ __REPORT_STYLES__
     </div>
   </section>
 </main>
+<dialog id="findDialog" aria-labelledby="findTitle"><div role="search" id="findForm">
+  <h2 id="findTitle">查找 / 跳转</h2><label>请求号、日志行或功能 <input type="search" id="findQuery" maxlength="96" autocomplete="off" placeholder="R1732、L12914、失败与重试"></label>
+  <div id="findOptions" class="evidence-links"></div><p id="findStatus" class="meta" role="status"></p>
+  <div class="toolbar"><button type="button" id="findGo">跳转</button><button type="button" id="findClose">关闭</button></div></div></dialog>
+<dialog id="lineDialog" aria-labelledby="lineTitle"><h2 id="lineTitle"></h2><dl id="lineFields" class="reading-grid"></dl>
+  <button type="button" id="lineClose">返回原位置</button></dialog>
 <dialog id="snippetDialog" aria-labelledby="snippetTitle">
   <h2 id="snippetTitle">导出脱敏诊断片段</h2>
   <p id="snippetScope" aria-live="polite"></p>
@@ -558,6 +596,7 @@ __SNIPPET_SCRIPT__
 __REPORT_SCRIPT__
 </script>
 __INSIGHTS_SCRIPT__
+<script>__NAVIGATION_SCRIPT__</script>
 __PANEL_SCRIPT__
 </body>
 </html>

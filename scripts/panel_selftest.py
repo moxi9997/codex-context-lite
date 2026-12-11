@@ -47,6 +47,7 @@ window.addEventListener('message',event=>{
   }else if(name==='context_sessions')result=fixture.sessions;
   else if(name==='context_insights'){
    result=args.meter_date?fixture.dayInsights:args.meter_days?fixture.recentInsights:fixture.insights;
+   if(args.phase_source)result=fixture.phaseData[args.phase_source];
    if(args.since===result._meta.contextLite.revision)result={_meta:{contextLite:{kind:'unchanged',revision:args.since}}};
   }
   else if(name==='context_item')result=args.index===fixture.removedIndex?fixture.removedItem:fixture.item;
@@ -90,6 +91,11 @@ frame.srcdoc=fixture.html;
    check('manual comparison uses two distinct sessions and shows evidence coverage',
      !q('taskReadings').hidden&&!Array.from(q('taskB').options).some(o=>o.value===fixture.historySource)&&
      q('taskRows').textContent.includes('未缓存输入')&&q('taskRows').textContent.includes('条测速回复')&&q('taskRows').textContent.includes('未记录'));
+   select(q('taskMode'),'phase');
+   await until(()=>q('phaseRows').children.length===5);
+   check('phase points are available in the active scope', q('phaseAfirst').value!==''&&q('phaseBfirst').value!=='');
+   check('phase details use on-demand native reads or embedded offline data',offline?calls.length===0:calls.filter(x=>x==='context_insights').length>=3);
+   select(q('taskMode'),'whole');
    q('taskCompare').open=false;
    mode('tools');q('insightsPrograms').open=true;
    await until(()=>q('programRows').querySelector('[data-program="fixture-command"]'));
@@ -257,9 +263,18 @@ frame.srcdoc=fixture.html;
      q(id).value=session.source_id;q(id).dispatchEvent(new frame.contentWindow.Event('change'));
    }
    const cells=q('taskRows').firstElementChild.cells;
-   check('shared test evidence compares the same invocation across sessions',q('taskTest').length===1&&
+   check('shared test evidence compares the same invocation across sessions',q('taskTest').length===3&&
      cells[1].textContent.includes('失败')&&cells[1].textContent.includes('退出码 1')&&
      cells[2].textContent.includes('通过')&&cells[2].textContent.includes('退出码 0')&&calls.length===0);
+   const change=(id,value)=>{q(id).value=value;q(id).dispatchEvent(new frame.contentWindow.Event('change'));};
+   change('taskMode','phase');await until(()=>q('phaseRows').children.length===5);
+   change('phaseAresult','4');change('phaseBresult','4');
+   check('independent acceptance can use two different test runners',q('phaseRows').textContent.includes('pytest')&&q('phaseRows').textContent.includes('cargo test')&&!q('phaseConfirm').disabled);
+   check('manual phase deltas require explicit confirmation',q('phaseRows').children[1].lastChild.textContent==='—');
+   q('phaseConfirm').click();
+   check('confirmed equal wall times and retry counts stay true zeros',q('phaseRows').children[1].lastChild.textContent==='0 秒'&&q('phaseRows').lastChild.lastChild.textContent==='0 次');
+   q('phaseAfirst').value=4;q('phaseAfirst').dispatchEvent(new frame.contentWindow.Event('input'));
+   check('changing one phase clears comparability and leaves the other range intact',!q('phaseConfirm').checked&&q('phaseBfirst').value==='2');
    q('taskCompare').open=false;
    frame.contentWindow.ContextInsights.render(JSON.parse(q('reportData').textContent));
    return;
@@ -564,6 +579,18 @@ frame.srcdoc=fixture.html;
  q('retryFilter').value='succeeded';q('retryFilter').dispatchEvent(new frame.contentWindow.Event('change'));
  await until(()=>q('activityRows').querySelector(originSelector));
  check('recovery filter applies across the entire native failure list',lastActivityArgs.retry_state==='succeeded'&&q('activityRows').children.length===1);
+ q('activityTab').click();choose(fixture.historySource);
+ await until(()=>state().view==='activity'&&state().meta.id==='history-thread'&&!q('viewLoading').getClientRects().length);
+ q('findOpen').focus();q('findOpen').click();q('findQuery').value='R1';q('findGo').click();
+ await until(()=>state().view==='browser'&&activeTab('browserTab')&&!q('findDialog').open).catch(e=>{
+   throw Error('jump state '+[state().view, state().requests.length,q('findDialog').open,q('findStatus').textContent,
+     q('viewLoading').textContent,q('liveStatus').textContent,doc.activeElement?.id,calls.slice(-5)].join(' / '));
+ });
+ check('native jump from the lightweight feed waits for exact browser data',q('browserPosition').textContent.startsWith('R1 · L'));
+ q('findBack').click();check('native jump restores its feed and focused control',activeTab('activityTab')&&doc.activeElement===q('findOpen'));
+ q('findOpen').click();q('findQuery').value='L1';q('findGo').click();
+ check('native line jump verifies session metadata without full source text',q('lineDialog').open&&q('lineFields').textContent.includes('session_meta'));
+ q('lineClose').click();
  check('only allowed local tools',calls.every(x=>['context_snapshot','context_sessions','context_item','context_activity','context_insights','context_search'].includes(x)));
 })().catch(e=>checks.push({name:'harness',ok:false,error:e.stack})).finally(()=>{
  const pre=document.createElement('pre');pre.id='panel-check-results';pre.textContent=JSON.stringify(checks);document.body.append(pre);
@@ -757,12 +784,22 @@ def main():
         for key, code in [('case-a', 1), ('case-b', 0)]:
             pair_meta = event('session_meta', dict(META['payload'], id=key, session_id=key))
             (pair_day/('rollout-' + key + '.jsonl')).write_bytes(encoded([pair_meta, context(),
-                completed('CommandExecution', key, command=['python3', '-m', 'unittest', 'fixture_suite'], exit_code=code)]))
-        comparison = Server(pair_home).call('context_insights', {}, {})['_meta']['contextLite']
+                completed('CommandExecution', key, command=['python3', '-m', 'unittest', 'fixture_suite'], exit_code=code),
+                completed('CommandExecution', key+'-alternate', command=['pytest'] if code else ['cargo','test'], exit_code=code)]))
+        comparison = Server(pair_home).insights.report(include_phases=True)
+        phase_data = {s['source_id']: server.call('context_insights', {'phase_source':s['source_id']}, {})
+                      for s in data['insights']['_meta']['contextLite']['sessions']}
+        # The fixture host replays a fixed revision while the backing fixture file grows.
+        for value in phase_data.values():
+            value['_meta']['contextLite']['revision'] = data['insights']['_meta']['contextLite']['revision']
+        data['phaseData'] = phase_data
+        offline_insights = dict(data['insights']['_meta']['contextLite'])
+        offline_insights['sessions'] = [dict(s, phase_points=phase_data[s['source_id']]['_meta']['contextLite']['points'])
+                                        for s in offline_insights['sessions']]
         for entrypoint in ('thread', 'global', 'offline'):
             if entrypoint == 'offline':
                 fixture = {'entrypoint':entrypoint, 'historyDay':history_day, 'historySource':history_source,
-                           'html':render_html(data['insights']['_meta']['contextLite']), 'taskFixture':comparison}
+                           'html':render_html(offline_insights), 'taskFixture':comparison}
             else:
                 fixture = dict(data, html=panel_html(entrypoint=entrypoint), entrypoint=entrypoint)
             payload = json.dumps(fixture,ensure_ascii=False).replace('<','\\u003c').replace('>','\\u003e').replace('&','\\u0026')

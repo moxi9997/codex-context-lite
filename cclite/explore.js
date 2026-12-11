@@ -9,7 +9,7 @@ function coveredMilliseconds(sortedIntervals) {
 }
 
 function createRequestExplorer({getReport, element, svg, number, percent, measuredTime, cacheReading,
-  updatedStep, snapshotLine, openRequest, compareCache, openActivity, openResidency}) {
+  updatedStep, snapshotLine, openRequest, compareCache, openActivity, openResidency, rangeChanged, capacityChanged}) {
   const $ = id => document.getElementById(id);
   const pageSize = 8;
   let selected = null, plot = null, drag = null, skipClick = false;
@@ -85,6 +85,7 @@ function createRequestExplorer({getReport, element, svg, number, percent, measur
     const target = preset.value === 'custom' ? $('capacityInput').valueAsNumber : Number(preset.value);
     const valid = Number.isSafeInteger(target) && target > 0;
     $('capacityResult').hidden = !valid;
+    capacityChanged();
     if (!valid) { $('capacityCoverage').textContent = '请输入大于零的整数 Token 数。'; return; }
     const records = $('capacityScope').value === 'range' && selected ?
       report.requests.slice(selected.first.step - 1, selected.last.step) : report.requests;
@@ -114,6 +115,7 @@ function createRequestExplorer({getReport, element, svg, number, percent, measur
 
   function rangeMetrics() {
     const report = getReport();
+    rangeChanged();
     $('capacityScope').options[1].disabled = !selected;
     $('rangeClear').disabled = !selected;
     $('rangeResults').hidden = !selected;
@@ -253,6 +255,7 @@ function createRequestExplorer({getReport, element, svg, number, percent, measur
 
   return {
     bounds: () => selected,
+    choose, capacity,
     chart(groups, left, stride, top, height) {
       plot = {groups, left, stride, top, height};
       band(selected?.first.step, selected?.last.step);

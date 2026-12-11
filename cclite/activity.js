@@ -675,6 +675,16 @@
 
   window.ContextActivity = {
     openSubject,
+    navigationState() {
+      return {filter:onlyNew ? 'new_failure' : filter, query:$('activitySearch').value,
+        retry:$('retryFilter').value, cursors:[...cursors], scope, returnScope, lineAnchor, retryOrigin};
+    },
+    restoreNavigation(state) {
+      setScope(state.scope); returnScope = state.returnScope; $('returnHistory').hidden = !returnScope;
+      $('activitySearch').value = state.query; $('retryFilter').value = state.retry;
+      selectFilter(state.filter, false, state.lineAnchor, state.cursors);
+      if (state.retryOrigin) openRetries(state.retryOrigin);
+    },
     observe(line, count, crossing) {
       openedLine = line;
       const button = $('newFailures');

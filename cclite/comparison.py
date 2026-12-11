@@ -104,9 +104,11 @@ class CommandEvidence:
         if prior:
             if starts_after(run, prior):
                 delta["retries"] = 1
+                delta["retry_of"] = prior["result_line"]
                 del self.pending_failures[key]
             elif (not timed or "end_ms" not in prior) and not started:
                 delta["uncertain_retries"] = 1
+                delta["uncertain_of"] = prior["result_line"]
         if status == "failed":
             self.pending_failures[key] = run
         label = test_runner(command)

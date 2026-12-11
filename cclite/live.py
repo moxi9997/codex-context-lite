@@ -32,7 +32,7 @@ def view_report(report, view):
     if view == "activity":
         data["tool_residency"] = None
         data["failure_streak"] = None
-        for field in ("requests", "turns", "items", "events", "tools", "tool_intervals", "untimed_tool_lines", "failure_points"):
+        for field in ("requests", "turns", "items", "events", "tools", "tool_intervals", "phase_intervals", "log_types", "log_rows", "untimed_tools", "untimed_tool_lines", "failure_points"):
             data[field] = []
     elif view == "history":
         data["items"] = []

@@ -40,7 +40,8 @@ PREVIOUS_RESOURCES = ("ui://codex-context-lite/context-v2.html",
                       "ui://codex-context-lite/context-0.6.3.html",
                       "ui://codex-context-lite/context-0.6.4.html",
                       "ui://codex-context-lite/context-0.6.5.html",
-                      "ui://codex-context-lite/context-0.6.6.html")
+                      "ui://codex-context-lite/context-0.6.6.html",
+                      "ui://codex-context-lite/context-0.6.7.html")
 PREVIOUS_INSIGHTS_RESOURCES = ("ui://codex-context-lite/insights-0.4.1.html",
                                "ui://codex-context-lite/insights-0.4.3.html",
                                "ui://codex-context-lite/insights-0.4.4.html",
@@ -59,7 +60,8 @@ PREVIOUS_INSIGHTS_RESOURCES = ("ui://codex-context-lite/insights-0.4.1.html",
                                "ui://codex-context-lite/insights-0.6.3.html",
                                "ui://codex-context-lite/insights-0.6.4.html",
                                "ui://codex-context-lite/insights-0.6.5.html",
-                               "ui://codex-context-lite/insights-0.6.6.html")
+                               "ui://codex-context-lite/insights-0.6.6.html",
+                               "ui://codex-context-lite/insights-0.6.7.html")
 MIME = "text/html;profile=mcp-app"
 
 
@@ -109,7 +111,7 @@ TOOLS = [
     tool("context_sessions", "List the current chat and recent local session metadata for explicit selection; no message contents."),
     tool("context_insights", "Summarize distinct local chats and official token counts; UI only.",
          {"days": {"type": "integer", "minimum": 1}, "meter_days": {"type": "integer", "minimum": 1},
-          "meter_date": {"type": "string", "maxLength": 10}, "since": {"type": "string", "maxLength": 128}}),
+          "phase_source": SOURCE, "meter_date": {"type": "string", "maxLength": 10}, "since": {"type": "string", "maxLength": 128}}),
     tool("context_activity", "Read a page of visible local chat activity, newest first; UI only.",
          {"source_id": SOURCE, "generation": {"type": "string", "maxLength": 128},
           "kind": {"type": "string", "maxLength": 128}, "query": {"type": "string", "maxLength": 128},

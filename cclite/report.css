@@ -771,3 +771,28 @@ footer { padding-inline: 1px; }
   .activity-strip .failure-stat { grid-column: 1/-1; }
   #activitySearch { width: 100%; }
 }
+
+/* Source navigation and interval diagnostics also fit the narrow Codex side panel. */
+#findOpen { margin-inline-start: auto; }
+#findOpen kbd { color: var(--muted); font: inherit; font-size: .8em; }
+#findDialog, #lineDialog { box-sizing: border-box; inline-size: min(34rem, 94vw); border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); padding: 18px; }
+#findDialog::backdrop, #lineDialog::backdrop { background: rgb(0 0 0 / .50); }
+#findDialog h2, #lineDialog h2 { margin: 0 0 12px; }
+#findQuery { display: block; width: 100%; margin: 5px 0 10px; }
+#findOptions { display: flex; flex-wrap: wrap; gap: 5px; }
+#lineFields { margin: 12px 0; }
+#lineFields dd { overflow-wrap: anywhere; font-size: .93rem; }
+.trace-track { display: grid; grid-template-columns: 4.5em minmax(0,1fr) auto; align-items: center; gap: 8px; margin: 6px 0; }
+.trace-rail { height: 18px; position: relative; border-radius: 3px; background: var(--line); overflow: hidden; }
+.trace-mark { position: absolute; top: 0; bottom: 0; min-width: 2px; border: none; padding: 0; font-size: 0; border-radius: 2px; background: #8b80da; }
+[data-lane="reply"] .trace-mark { background: #50ab8a; }
+[data-lane="tool"] .trace-mark { background: #5d99d4; }
+[data-lane="compaction"] .trace-mark { background: #d98462; }
+#traceEntries, #incidentRows, #trimLinks { margin-block: 8px; }
+#trimSource { max-width: min(27em,100%); }
+.phase-side { display: flex; flex-wrap: wrap; min-inline-size: 0; gap: 6px 12px; border: 1px solid var(--line); padding: 8px; border-radius: 6px; }
+.phase-side input { max-width: 7em; }
+.phase-side select { max-width: 100%; }
+#phaseRows small { display: block; color: var(--muted); }
+#reportTitleRow { flex-wrap: wrap; }
+@media (max-width: 560px) { .trace-track { grid-template-columns: 3.5em minmax(0,1fr) auto; } #findOpen kbd { display: none; } }

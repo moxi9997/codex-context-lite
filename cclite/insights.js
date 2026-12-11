@@ -6,7 +6,7 @@
   const tokenDigits = new Intl.NumberFormat('zh-CN', {maximumFractionDigits: 2});
   const pageSize = 8;
   const dayMilliseconds = 86400000;
-  let rootReport, report, openChat, pickDay, limit = pageSize;
+  let rootReport, report, openChat, pickDay, loadPhase, limit = pageSize;
   let selectedProject, selectedTool = null, listMode = 'sessions';
   let offlineLocation = null;
   let searchLogs, lookupOffset = 0, lookupNext = null, lookupKey = '', lookupEpoch = 0, lookupTimer;
@@ -49,6 +49,8 @@
     if (choices.some(([key]) => key === selected)) picker.value = selected;
   }
 
+  const phaseComparison = createPhaseComparison(element, updateChoices, number);
+
   function taskComparison() {
     if (!report || !byId('taskCompare').open) return;
     const first = byId('taskA'), second = byId('taskB'), tests = byId('taskTest');
@@ -57,6 +59,7 @@
     updateChoices(second, [['', '选择对照会话'], ...choices.filter(([key]) => key !== first.value)]);
     const a = report.sessions.find(s => s.source_id === first.value), b = report.sessions.find(s => s.source_id === second.value);
     byId('taskReadings').hidden = !a || !b;
+    phaseComparison.render(a,b,report,loadPhase);
     if (!a || !b) {
       byId('taskScope').textContent = choices.length < 2 ? '所选范围少于两个会话。可切换项目或计量日期。' : '选择执行同一任务的两个不同会话。';
       return;
@@ -64,6 +67,10 @@
     const scope = report.period ? report.period.start + ' 至 ' + report.period.end : '所选会话全程';
     byId('taskScope').textContent = scope + ' · 按相同命令和项目内目录核对测试结果' +
       (a.partial || b.partial ? ' · 有会话的历史记录不完整' : '');
+    if (byId('taskMode').value === 'phase') {
+      byId('taskScope').textContent = scope + ' · 各自按逻辑日志行划定阶段' + (a.partial || b.partial ? ' · 历史不完整' : '');
+      return;
+    }
     const at = a.task?.tests || {}, bt = b.task?.tests || {};
     const keys = [...new Set([...Object.keys(at), ...Object.keys(bt)])].sort((x, y) => Number(!!(at[y] && bt[y])) - Number(!!(at[x] && bt[x])) ||
       (at[x] || bt[x]).label.localeCompare((at[y] || bt[y]).label) || x.localeCompare(y));
@@ -887,12 +894,13 @@
     byId('insightsNotes').textContent = notes.join(' · ');
   }
 
-  function render(data, open, filterDay, lookup) {
+  function render(data, open, filterDay, lookup, phaseLoader) {
     if (JSON.stringify(rootReport?.period) !== JSON.stringify(data.period)) lookupOffset = 0;
     rootReport = data;
     openChat = open;
     pickDay = filterDay;
     searchLogs = lookup;
+    loadPhase = phaseLoader;
     byId('lookupMode').hidden = !lookup;
     paint();
   }
@@ -905,7 +913,7 @@
   }
   search.oninput = resetList;
   byId('taskCompare').ontoggle = taskComparison;
-  for (const id of ['taskA', 'taskB', 'taskTest']) byId(id).onchange = taskComparison;
+  for (const id of ['taskA', 'taskB', 'taskTest', 'taskMode']) byId(id).onchange = taskComparison;
   dateNavigation(byId('insightsBars'), false);
   dateNavigation(byId('insightsHeat'), true);
   projectPicker.onchange = () => selectProject(projectPicker.value === '' ? undefined : JSON.parse(projectPicker.value));
