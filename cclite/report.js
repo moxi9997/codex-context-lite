@@ -1056,6 +1056,55 @@
     $('healthCompactBox').hidden = !h.smart_compact_cmd;
   }
 
+  let fleetSelectHandler = null;
+  function renderFleet(fleet, onSelect) {
+    if (onSelect !== undefined) fleetSelectHandler = onSelect;
+    const card = $('fleetCard');
+    if (!fleet || !fleet.members?.length || (fleet.subagent_count === 0 && fleet.members.length <= 1)) {
+      card.hidden = true;
+      return;
+    }
+    card.hidden = false;
+    $('fleetBadge').textContent = '主线程 + ' + number(fleet.subagent_count) + ' 子代理' +
+      (fleet.running_count ? ' · ' + fleet.running_count + ' 运行中' : '');
+    const t = fleet.totals || {};
+    $('fleetTotals').textContent = '编队合计 · Token ' + number(t.total_tokens) +
+      ' · 请求 ' + number(t.requests) + ' · 失败 ' + number(t.failures) +
+      ' (' + fleet.metered_members + '/' + fleet.member_count + ' 含计量)';
+    const cur = fleet.members.find(m => m.is_self);
+    const rootBtn = $('fleetReturnRoot');
+    rootBtn.hidden = !(fleetSelectHandler && cur && !cur.is_root && fleet.root_source_id);
+    rootBtn.onclick = e => {
+      e.preventDefault(); e.stopPropagation();
+      if (fleetSelectHandler && fleet.root_source_id) fleetSelectHandler(fleet.root_source_id);
+    };
+    const host = $('fleetMembers');
+    host.replaceChildren();
+    for (const m of fleet.members) {
+      const li = element('li', 'fleet-row' + (m.is_self ? ' is-self' : '') + (m.is_root ? ' is-root' : ''));
+      li.style.setProperty('--depth', String(Math.min(4, m.depth || 0)));
+      const head = element('div', 'fleet-row-head');
+      const role = element('span', 'fleet-role', (m.is_self ? '● ' : '') + m.role);
+      const status = element('span', 'fleet-state' + (m.running ? ' is-running' : ''), m.running ? '运行中' : '静默');
+      head.append(role, status);
+      if (m.model) head.append(element('span', 'meta', m.model));
+      const metrics = element('div', 'fleet-row-meta meta',
+        number(m.turns) + ' 轮 · ' + number(m.requests) + ' 请求 · Token ' + number(m.total_tokens) +
+        (m.failures ? ' · 失败 ' + number(m.failures) : ''));
+      const title = element('div', 'fleet-row-title', m.title || m.thread_id || '未命名');
+      const info = element('div', 'fleet-row-info');
+      info.append(head, title, metrics);
+      li.append(info);
+      if (fleetSelectHandler && m.source_id && !m.is_self) {
+        const btn = element('button', 'diagnostic-link', '切入查看');
+        btn.type = 'button';
+        btn.onclick = () => fleetSelectHandler(m.source_id);
+        li.append(btn);
+      }
+      host.append(li);
+    }
+  }
+
   $('healthCopyCompact').onclick = async () => {
     const cmd = $('healthCompactCmd').textContent;
     if (!cmd) return;
@@ -2159,7 +2208,7 @@
     (state.focus?.isConnected ? state.focus : state.tab).focus({preventScroll:true});
     window.scrollTo(0, state.top);
   }
-  window.ContextReport = {navigationState, restoreNavigation,
+  window.ContextReport = {navigationState, restoreNavigation, renderFleet,
     jumpRange(a,b) { explorer.choose(a,b); diagnostics.openWall(null); },
     jumpRequest(r) { pickStep(r.step, true); selectTab($('browserTab'), $('browserTitle')); },
     prepareCapacity:() => explorer.capacity(), line:line => diagnostics.showLine(line), update, applyPatch, selectTab, clearSlowOrigin, openInsightTarget, get: () => report,

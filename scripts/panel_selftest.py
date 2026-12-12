@@ -591,7 +591,7 @@ frame.srcdoc=fixture.html;
  q('findOpen').click();q('findQuery').value='L1';q('findGo').click();
  check('native line jump verifies session metadata without full source text',q('lineDialog').open&&q('lineFields').textContent.includes('session_meta'));
  q('lineClose').click();
- check('only allowed local tools',calls.every(x=>['context_snapshot','context_sessions','context_item','context_activity','context_insights','context_search'].includes(x)));
+ check('only allowed local tools',calls.every(x=>['context_snapshot','context_sessions','context_item','context_activity','context_insights','context_search','context_fleet'].includes(x)));
 })().catch(e=>checks.push({name:'harness',ok:false,error:e.stack})).finally(()=>{
  const pre=document.createElement('pre');pre.id='panel-check-results';pre.textContent=JSON.stringify(checks);document.body.append(pre);
 });

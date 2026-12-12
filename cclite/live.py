@@ -8,6 +8,7 @@ from bisect import bisect_right
 from collections import OrderedDict
 from pathlib import Path
 
+from .fleet import subagent_meta
 from .parser import Analyzer, ROLLOUT_DECODER, read_meta, readable
 
 
@@ -344,10 +345,12 @@ class SessionStore:
                 tid = tid if isinstance(tid, str) else None
                 source = meta.get("source")
                 subagent = source == "subagent" or (isinstance(source, dict) and "subagent" in source)
+                parent_tid, agent_role, agent_nickname = subagent_meta(meta)
                 relative = str(path.relative_to(self.root))
                 rows.append({"source_id": hashlib.sha256(relative.encode("utf-8")).hexdigest()[:24],
                              "session_id": sid, "thread_id": tid, "title": titles.get(tid or sid), "cwd": meta.get("cwd"),
                              "file": path.name, "modified": stat.st_mtime_ns, "_path": real, "_subagent": subagent,
+                             "_parent_thread_id": parent_tid, "_agent_role": agent_role, "_agent_nickname": agent_nickname,
                              "_base": meta.get("history_base") if isinstance(meta.get("history_base"), dict) else {},
                              "_size": stat.st_size})
             except OSError:

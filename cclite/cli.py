@@ -14,6 +14,7 @@ from pathlib import Path
 
 from .insights import Insights
 from .live import SessionStore
+from .ops import SUBCOMMANDS, run_subcommand
 from .parser import analyze, estimate, read_meta, readable
 from .redact import redact_text
 from .report import write_html, write_snippet
@@ -390,6 +391,19 @@ def validate_output(path, source, home):
 
 def main(argv=None):
     configure_console()
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    if raw_argv and raw_argv[0] in SUBCOMMANDS:
+        try:
+            return run_subcommand(
+                raw_argv[0], raw_argv[1:],
+                helpers={"codex_home": codex_home, "select_session": select_session, "table": table,
+                         "clean": clean, "fmt": fmt, "doctor_text": doctor_text, "fenced_text": fenced_text},
+            )
+        except BrokenPipeError:
+            return 0
+        except (OSError, ValueError) as exc:
+            print("codex-context-lite: " + str(exc), file=sys.stderr)
+            return 1
     parser = argparse.ArgumentParser(prog="codex-context-lite", description="只读、离线的 Codex rollout Context 报告 (Python 3.9+)")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--last", action="store_true", help="最近修改的单个 rollout（默认）")

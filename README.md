@@ -50,6 +50,20 @@
 | 4 · 已实现 | 目标窗口容量试算 | 用实测输入回放指定容量，可定位首次超窗和最大超出量。 |
 | 5 · 已实现 | 同任务跨会话对照 | 手动选择两个会话，核对测试命令的结果、耗时、未缓存输入、速度和重试。[AGY 会话对比](https://github.com/moxi9997/agy-context/blob/main/README.md) |
 
+### 0.8.0 的子代理编队、操作符 CLI 与主动提醒
+
+- **概览 → 子代理编队（Fleet）**：自动发现归属当前会话的 `parent_thread_id` / `source.subagent` 子代理 rollout（支持多级嵌套），按父子层级汇总每个线程的角色、模型、运行状态、轮次/请求、总 Token 与失败数，并计算编队总计；在 Codex 原生面板中可点击任意子代理直接切入查看其实时流与时间线，并一键「← 返回主线程」。新增 app-only MCP 工具 `context_fleet`。
+- **操作符级 CLI 子命令（100% 兼容原有参数）**：
+  - `codex-context-lite status [--session ...] [--json] [--redact]`：单屏状态总览（窗口占用进度条、缓存命中率、速度、失败数、体检评级、子代理数）。
+  - `codex-context-lite statusline [--format plain|tmux|json]`：极简单行状态（适配 tmux / Starship / zsh 提示符）。
+  - `codex-context-lite doctor [--md|--json] [--redact]`：5 维启发式体检与定制 `/compact` 处方。
+  - `codex-context-lite watch [--interval 2] [--iterations N]`：复用增量读取器的终端实时盯盘。
+  - `codex-context-lite search <query> [--days N] [--limit 20] [--json]`：跨会话命令/文件/报错检索。
+  - `codex-context-lite fleet [--session ...] [--json]`：终端查看主线程与子代理编队树。
+  - `codex-context-lite compare <A> <B> [--md|--json]`：终端双会话 A/B 量化对照。
+  - `codex-context-lite update [--check|--dry-run|--force] [--json]`：版本检查与 SHA-256 校验热更新。
+- **原生面板主动异常提醒（`🔔`）**：顶栏新增纯本地提醒配置与顶部预警条，支持自定义 4 项阈值（轮次静默超时、窗口压缩线、同模型缓存突降、本次打开后新增失败数），内置 3 分钟同类型防刷屏冷却、历史提醒一键定位与可选 Web Audio 本地合成柔和提示音（默认关闭、零外网）。
+
 ### 0.7.0 的体检处方与交互升级
 
 - **概览 → 会话体检（默认折叠）**：基于已有实测与估算信号进行 5 维启发式打分（`缓存效率 30` / `窗口余量 25` / `运行稳定 20` / `上下文精简 15` / `响应速度 10`，标明「启发式体检分，非官方指标」）。自动汇总窗口压力、同模型缓存突降、高驻留工具输出、失败连败与重复读文件，每条发现可一键跳转至对应请求、缓存对比、驻留条目、日志行或文件历史；底部基于本会话改动文件与最近目标生成定制 `/compact` 指令并支持一键复制。CLI 新增 `--doctor`（可搭配 `--md` / `--json` / `--redact`）。

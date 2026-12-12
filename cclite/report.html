@@ -324,6 +324,19 @@ __REPORT_STYLES__
         </div>
       </div>
     </details>
+    <details class="card fleet-card" id="fleetCard" hidden>
+      <summary class="head health-summary">
+        <div class="title-group">
+          <h2 id="fleetTitle">子代理编队</h2>
+          <span class="health-badge" id="fleetBadge">—</span>
+          <span class="meta" id="fleetTotals"></span>
+        </div>
+        <button type="button" id="fleetReturnRoot" class="diagnostic-link" hidden>← 返回主线程</button>
+      </summary>
+      <div class="body">
+        <ul id="fleetMembers" class="fleet-list"></ul>
+      </div>
+    </details>
     <section class="card" id="findingsCard">
       <div class="head"><h2>诊断线索</h2><span class="estimate-note" id="findingEstimate" hidden>驻留量 ≈ estimate · 估算值，非官方分类统计</span></div>
       <div class="body"><ul id="sessionFindings" class="finding-list"></ul></div>

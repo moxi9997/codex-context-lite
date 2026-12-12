@@ -5,6 +5,7 @@ from base64 import b64encode
 from pathlib import Path
 
 from . import __version__
+from .fleet import FleetIndex
 from .insights import Insights
 from .live import SessionStore
 from .lookup import ActivitySearch
@@ -43,7 +44,8 @@ PREVIOUS_RESOURCES = ("ui://codex-context-lite/context-v2.html",
                       "ui://codex-context-lite/context-0.6.5.html",
                       "ui://codex-context-lite/context-0.6.6.html",
                       "ui://codex-context-lite/context-0.6.7.html",
-                      "ui://codex-context-lite/context-0.6.8.html")
+                      "ui://codex-context-lite/context-0.6.8.html",
+                      "ui://codex-context-lite/context-0.7.0.html")
 PREVIOUS_INSIGHTS_RESOURCES = ("ui://codex-context-lite/insights-0.4.1.html",
                                "ui://codex-context-lite/insights-0.4.3.html",
                                "ui://codex-context-lite/insights-0.4.4.html",
@@ -64,7 +66,8 @@ PREVIOUS_INSIGHTS_RESOURCES = ("ui://codex-context-lite/insights-0.4.1.html",
                                "ui://codex-context-lite/insights-0.6.5.html",
                                "ui://codex-context-lite/insights-0.6.6.html",
                                "ui://codex-context-lite/insights-0.6.7.html",
-                               "ui://codex-context-lite/insights-0.6.8.html")
+                               "ui://codex-context-lite/insights-0.6.8.html",
+                               "ui://codex-context-lite/insights-0.7.0.html")
 MIME = "text/html;profile=mcp-app"
 
 
@@ -132,6 +135,8 @@ TOOLS = [
     tool("context_item", "Read one visible item on explicit expansion, capped at 256000 characters; UI only.",
          {"source_id": SOURCE, "index": {"type": "integer", "minimum": 0},
           "generation": {"type": "string", "maxLength": 128}}),
+    tool("context_fleet", "List the parent thread and subagent rollout tree for the selected chat; UI only.",
+         {"source_id": SOURCE}),
     tool("context_update_check", "Manually check GitHub Releases for a newer plugin version; UI only, zero background network.",
          read_only=True, open_world=True),
     tool("context_update_apply", "Download and apply a SHA-256 verified release bundle to this plugin directory with atomic rollback; UI only.",
@@ -174,6 +179,7 @@ class Server:
         self.store = SessionStore(home)
         self.insights = Insights(self.store)
         self.search = ActivitySearch(self.store)
+        self.fleet = FleetIndex(self.store)
 
     def call(self, name, arguments, meta):
         descriptor = next((t for t in TOOLS if t["name"] == name), None)
@@ -217,6 +223,9 @@ class Server:
             return ui_result({"kind": "unbound", "host_thread_id": thread_identity(meta),
                               "message": message})
         row, reader, count = selected
+        if name == "context_fleet":
+            reader.refresh()
+            return ui_result(self.fleet.build(row, anchor_report=reader.report))
         if name == "context_item":
             return ui_result(dict(reader.item_text(arguments.get("index"), arguments.get("generation")), kind="item"))
         if name == "context_activity":

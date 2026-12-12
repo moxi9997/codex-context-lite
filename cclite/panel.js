@@ -18,8 +18,13 @@
     </select></div>
     <div class="toolbar" aria-label="实时面板控制">
       <span id="liveStatus" role="status">正在连接 Codex…</span>
+      <button id="liveAlertsBtn" type="button" class="alerts-btn" aria-haspopup="dialog" title="主动异常提醒设置">🔔</button>
       <button id="livePause" aria-pressed="false">暂停更新</button><button id="liveRefresh">刷新</button>
       <button id="panelVersion" type="button" class="panel-version" aria-haspopup="dialog" title="当前面板加载的版本 · 点击检查更新"></button>
+    </div>
+    <div id="liveAlertBanner" class="alert-banner" role="alert" hidden>
+      <span id="liveAlertText"></span>
+      <div class="toolbar"><button type="button" id="liveAlertLocate" hidden>定位</button><button type="button" id="liveAlertDismiss">知道了</button></div>
     </div>
     <p id="liveSessionsError" class="small" role="status" hidden></p>
     <p id="locateNotice" class="small" role="status" hidden>日志记录已变化，请返回会话汇总重新定位。</p>`;
@@ -120,6 +125,7 @@
     if (data.kind === 'unbound') {
       window.ContextSnippet.close();
       revision = null;binding = null;
+      fleetKey = null; api.renderFleet(null);
       chatInterval = 1500;
       if (!source) currentSource = null;
       updatePickerTooltip();
@@ -172,6 +178,10 @@
       if (current.text !== label) current.text = current.title = label;
     }
     updatePickerTooltip();
+    evaluateAlerts(api.get(), observation);
+    if (binding?.source_id && (fleetKey !== binding.source_id || data.kind !== 'unchanged')) {
+      loadFleet(binding.source_id);
+    }
     if (pendingTarget) {
       const {sourceId, action, anchor} = pendingTarget;
       if ((action === 'occupancy' || action === 'compaction') && ['history', 'activity'].includes(api.get().view)) return;
@@ -408,6 +418,184 @@
     else refresh();
   };
   byId('liveRefresh').onclick = () => {refresh();loadSessions();};
+  let fleetKey = null, fleetBusy = false;
+  async function loadFleet(sid) {
+    if (!connected || fleetBusy || !sid || source === allSessions) return;
+    fleetBusy = true;
+    try {
+      const data = await call('context_fleet', {source_id: sid});
+      if (binding?.source_id === sid) {
+        fleetKey = sid;
+        api.renderFleet(data, targetSid => {
+          if (!targetSid) return;
+          if (!Array.from(picker.options).some(o => o.value === targetSid)) {
+            const member = data.members?.find(m => m.source_id === targetSid);
+            picker.add(new Option('[子代理] ' + (member?.role || 'subagent'), targetSid));
+          }
+          select(targetSid);
+        });
+      }
+    } catch {
+      // Optional fleet view; never disrupt main live polling
+    } finally {
+      fleetBusy = false;
+    }
+  }
+
+  const ALERT_STORAGE = 'cclite_alert_cfg_v1';
+  const ALERT_COOLDOWN_MS = 180_000;
+  const defaultAlertCfg = {idleOn:true, idleSec:180, winOn:true, winPct:80, cacheOn:true, cachePp:20, failOn:true, failCount:3, sound:false};
+  let alertCfg = {...defaultAlertCfg};
+  try {
+    const saved = JSON.parse(localStorage.getItem(ALERT_STORAGE) || 'null');
+    if (saved && typeof saved === 'object') alertCfg = {...defaultAlertCfg, ...saved};
+  } catch {}
+  const alertCooldowns = new Map();
+  const alertHistory = [];
+  let activeAlertAction = null;
+
+  function playAlertTone() {
+    if (!alertCfg.sound) return;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx(), osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = 'sine'; osc.frequency.setValueAtTime(660, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.14);
+      gain.gain.setValueAtTime(0.04, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.25);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(); osc.stop(ctx.currentTime + 0.26);
+    } catch {}
+  }
+
+  function renderAlertHistory() {
+    const host = byId('alertHistoryList');
+    if (!host) return;
+    host.replaceChildren();
+    if (!alertHistory.length) {
+      const li = document.createElement('li');
+      li.className = 'meta'; li.textContent = '本次打开面板暂无提醒记录。';
+      host.append(li);
+      return;
+    }
+    for (const item of alertHistory) {
+      const li = document.createElement('li');
+      const copy = document.createElement('span');
+      copy.textContent = `[${item.time}] ${item.text}`;
+      li.append(copy);
+      if (item.action) {
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'diagnostic-link'; btn.textContent = '定位';
+        btn.onclick = () => { alertsDialog.close(); item.action(); };
+        li.append(btn);
+      }
+      host.append(li);
+    }
+  }
+
+  function raiseAlert(code, level, text, action) {
+    const now = Date.now(), last = alertCooldowns.get(code) || 0;
+    if (now - last < ALERT_COOLDOWN_MS) return;
+    alertCooldowns.set(code, now);
+    const stamp = new Date(now).toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false});
+    alertHistory.unshift({code, level, text, time: stamp, action});
+    if (alertHistory.length > 10) alertHistory.length = 10;
+    const banner = byId('liveAlertBanner');
+    banner.dataset.level = level;
+    byId('liveAlertText').textContent = text;
+    activeAlertAction = action || null;
+    byId('liveAlertLocate').hidden = !action;
+    banner.hidden = false;
+    byId('liveAlertsBtn').classList.add('has-alert');
+    renderAlertHistory();
+    playAlertTone();
+  }
+
+  function evaluateAlerts(rep, observation) {
+    if (!rep || rep.path === 'unbound' || source === allSessions) return;
+    const s = rep.summary || {}, act = rep.activity || {};
+    if (alertCfg.winOn && s.current_window > 0 && s.current_input != null) {
+      const pct = 100 * s.current_input / s.current_window;
+      if (pct >= alertCfg.winPct) {
+        raiseAlert('window', pct >= 90 ? 'danger' : 'warn',
+          `上下文占用已达 ${pct.toFixed(1)}%（阈值 ${alertCfg.winPct}%），建议提前整理或压缩。`,
+          () => api.selectTab(byId('overviewTab')));
+      }
+    }
+    if (alertCfg.failOn && observation && observation.failures >= alertCfg.failCount) {
+      raiseAlert('failures', 'danger',
+        `本次打开面板后新增工具失败 ${observation.failures} 次（阈值 ${alertCfg.failCount} 次）。`,
+        () => byId('newFailures')?.click());
+    }
+    if (alertCfg.idleOn && act.running && act.last_activity_at) {
+      const idleSec = (Date.now() - Date.parse(act.last_activity_at)) / 1000;
+      if (Number.isFinite(idleSec) && idleSec >= alertCfg.idleSec) {
+        raiseAlert('idle', 'warn',
+          `当前轮次已静默约 ${Math.round(idleSec)} 秒（阈值 ${alertCfg.idleSec} 秒），请检查待返回工具。`,
+          () => api.selectTab(byId('activityTab')));
+      }
+    }
+    if (alertCfg.cacheOn && Array.isArray(rep.requests) && rep.requests.length >= 2) {
+      const ord = rep.requests.filter(r => !r.compaction && r.input_tokens > 0 && r.usage?.cached_input_tokens != null);
+      if (ord.length >= 2) {
+        const prev = ord[ord.length - 2], cur = ord[ord.length - 1];
+        if (prev.model && prev.model === cur.model && prev.window === cur.window) {
+          const dropPp = 100 * (prev.usage.cached_input_tokens / prev.input_tokens - cur.usage.cached_input_tokens / cur.input_tokens);
+          if (dropPp >= alertCfg.cachePp) {
+            raiseAlert('cache:' + cur.step, 'warn',
+              `R${prev.step} → R${cur.step} 缓存命中率下降 ${dropPp.toFixed(1)} 个百分点（阈值 ${alertCfg.cachePp} pp）。`,
+              () => { api.selectTab(byId('timelineTab')); byId('cacheIncidents').open = true; });
+          }
+        }
+      }
+    }
+  }
+
+  const alertsDialog = document.createElement('dialog');
+  alertsDialog.id = 'alertsDialog';
+  alertsDialog.setAttribute('aria-labelledby', 'alertsTitle');
+  alertsDialog.innerHTML = `<h2 id="alertsTitle">主动异常提醒（纯本地 · 3 分钟冷却）</h2>
+    <div class="alert-rules">
+      <label class="alert-rule"><span><input type="checkbox" id="alIdleOn"> 轮次运行静默超时</span><span>≥ <input type="number" id="alIdleSec" min="15" max="3600" step="15"> 秒</span></label>
+      <label class="alert-rule"><span><input type="checkbox" id="alWinOn"> 上下文窗口警戒线</span><span>≥ <input type="number" id="alWinPct" min="30" max="99" step="5"> %</span></label>
+      <label class="alert-rule"><span><input type="checkbox" id="alCacheOn"> 同模型缓存命中率突降</span><span>≥ <input type="number" id="alCachePp" min="5" max="95" step="5"> pp</span></label>
+      <label class="alert-rule"><span><input type="checkbox" id="alFailOn"> 本次打开后新增工具失败</span><span>≥ <input type="number" id="alFailCount" min="1" max="50" step="1"> 次</span></label>
+      <label class="alert-rule"><span><input type="checkbox" id="alSound"> 触发时播放柔和提示音（Web Audio 本地合成）</span></label>
+    </div>
+    <div class="compact-rx-head"><strong>最近提醒</strong><button type="button" id="alClearHistory">清空记录</button></div>
+    <ul id="alertHistoryList" class="alert-history"></ul>
+    <div class="toolbar"><button type="button" id="alSaveBtn">保存设置</button><button type="button" id="alCloseBtn">关闭</button></div>`;
+  document.body.append(alertsDialog);
+  function syncAlertInputs() {
+    byId('alIdleOn').checked = !!alertCfg.idleOn; byId('alIdleSec').value = alertCfg.idleSec;
+    byId('alWinOn').checked = !!alertCfg.winOn; byId('alWinPct').value = alertCfg.winPct;
+    byId('alCacheOn').checked = !!alertCfg.cacheOn; byId('alCachePp').value = alertCfg.cachePp;
+    byId('alFailOn').checked = !!alertCfg.failOn; byId('alFailCount').value = alertCfg.failCount;
+    byId('alSound').checked = !!alertCfg.sound;
+    renderAlertHistory();
+  }
+  byId('liveAlertsBtn').onclick = () => {
+    if (document.querySelector('dialog[open]') && !alertsDialog.open) return;
+    syncAlertInputs();
+    if (!alertsDialog.open) alertsDialog.showModal();
+    byId('alCloseBtn').focus();
+  };
+  byId('alSaveBtn').onclick = () => {
+    alertCfg = {
+      idleOn: byId('alIdleOn').checked, idleSec: Math.max(15, Number(byId('alIdleSec').value) || 180),
+      winOn: byId('alWinOn').checked, winPct: Math.max(30, Math.min(99, Number(byId('alWinPct').value) || 80)),
+      cacheOn: byId('alCacheOn').checked, cachePp: Math.max(5, Math.min(95, Number(byId('alCachePp').value) || 20)),
+      failOn: byId('alFailOn').checked, failCount: Math.max(1, Number(byId('alFailCount').value) || 3),
+      sound: byId('alSound').checked,
+    };
+    try { localStorage.setItem(ALERT_STORAGE, JSON.stringify(alertCfg)); } catch {}
+    alertsDialog.close();
+  };
+  byId('alClearHistory').onclick = () => { alertHistory.length = 0; alertCooldowns.clear(); byId('liveAlertsBtn').classList.remove('has-alert'); renderAlertHistory(); };
+  byId('alCloseBtn').onclick = () => alertsDialog.close();
+  byId('liveAlertLocate').onclick = () => { byId('liveAlertBanner').hidden = true; activeAlertAction?.(); };
+  byId('liveAlertDismiss').onclick = () => { byId('liveAlertBanner').hidden = true; };
   const updateDialog = document.createElement('dialog');
   updateDialog.id = 'updateDialog';
   updateDialog.setAttribute('aria-labelledby', 'updateTitle');

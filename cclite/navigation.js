@@ -17,6 +17,7 @@
 
   const sections = [
     ['会话体检','overviewTab','healthCard','诊断入口'],
+    ['子代理编队','overviewTab','fleetCard','诊断入口'],
     ['失败与重试','activityTab','activityFilters','诊断入口'],
     ['目标窗口','timelineTab','capacity','诊断入口'],
     ['四轨耗时','timelineTab','phaseTrace','诊断入口'],
