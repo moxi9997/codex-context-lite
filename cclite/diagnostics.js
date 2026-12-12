@@ -159,6 +159,24 @@ function createTimelineDiagnostics({getReport, bounds, number, cacheReading, sna
     return marker ? (marker.kind === 'compaction' ? '压缩' : '模型切换') + ' L' + marker.line : '';
   }
 
+  function incidentTag(prev, next) {
+    const cut = boundary(prev, next);
+    if (cut) {
+      const code = cut.includes('压缩') ? 'compaction' : cut.includes('模型') ? 'model' : cut.includes('窗口') ? 'window' : 'boundary';
+      return {code, label: cut};
+    }
+    const tA = Date.parse(prev.metered_at || prev.timestamp);
+    const tB = Date.parse(next.metered_at || next.timestamp);
+    if (Number.isFinite(tA) && Number.isFinite(tB) && tB - tA >= 300_000) {
+      return {code: 'ttl', label: '间隔 ' + Math.round((tB - tA) / 60_000) + 'm · 疑似过期'};
+    }
+    const delta = (Number.isFinite(next.input_tokens) && Number.isFinite(prev.input_tokens)) ? next.input_tokens - prev.input_tokens : 0;
+    if (delta >= 15_000) {
+      return {code: 'injection', label: '单步增量 +' + number(delta)};
+    }
+    return {code: 'prefix', label: '前缀或顺序变化'};
+  }
+
   function cacheList() {
     if (!$('cacheIncidents').open) return;
     ordered();
@@ -167,7 +185,7 @@ function createTimelineDiagnostics({getReport, bounds, number, cacheReading, sna
       for (let i = 1; i < ordinary.length; i++) {
         const prev = ordinary[i-1], next = ordinary[i], a = cacheReading(prev), b = cacheReading(next);
         if (a?.hit == null || b?.hit == null) continue;
-        pairs.push({prev, next, fresh:b.fresh - a.fresh, hit:a.hit - b.hit});
+        pairs.push({prev, next, fresh:b.fresh - a.fresh, hit:a.hit - b.hit, tag:incidentTag(prev, next)});
       }
       incidents = {};
       for (const key of ['fresh', 'hit']) incidents[key] = pairs.filter(row => row[key] > 0)
@@ -180,7 +198,13 @@ function createTimelineDiagnostics({getReport, bounds, number, cacheReading, sna
       const sign = n => (n > 0 ? '+' : '') + number(n);
       const label = 'R' + row.prev.step + ' → R' + row.next.step + ' · 未缓存 ' + sign(row.fresh) +
         ' · 命中率 ' + sign(Number((-row.hit * 100).toFixed(2))) + ' 个百分点';
-      $('incidentRows').append(button(label, () => compareCache(row.prev, row.next)));
+      const btn = button(label, () => compareCache(row.prev, row.next));
+      if (row.tag) {
+        const badge = element('span', 'incident-tag', row.tag.label);
+        badge.dataset.cause = row.tag.code;
+        btn.append(badge);
+      }
+      $('incidentRows').append(btn);
     }
     $('incidentCoverage').textContent = incidents[mode].length + ' 对符合排序条件 · ' + incidents.paired +
       ' / ' + Math.max(ordinary.length - 1, 0) + ' 对相邻普通请求可核对';
@@ -212,7 +236,8 @@ function createTimelineDiagnostics({getReport, bounds, number, cacheReading, sna
         detail = '第 ' + (i + 1) + ' 项' + changed + ' · ' + itemLabel(x) + ' → ' + itemLabel(y);
       }
     }
-    $('incidentDifference').textContent = '首个可见差异（重建顺序） · ' + detail;
+    const tag = incidentTag(a, b);
+    $('incidentDifference').textContent = '首个可见差异（重建顺序） · ' + detail + (tag ? ' · 可核对线索：' + tag.label : '');
     const at = ordinary.indexOf(b), base = cacheReading(a)?.hit, now = cacheReading(b)?.hit;
     let message = '仅对相邻、有命中率的普通请求核对恢复情况';
     if (at > 0 && ordinary[at-1] === a && base != null && now != null) {

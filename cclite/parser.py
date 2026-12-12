@@ -10,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .activity import ActivityLog, activity_anchor
+from .health import compute_health
 from .trace import TraceIndex
 from .residency import tool_residency
 from .retries import longest_failure_streak
@@ -752,37 +753,44 @@ class Analyzer:
             turn = self.turns.get(row["turn_id"])
             if turn and row["kind"] == "user" and not turn["user_preview"]:
                 turn["user_preview"] = row["preview"][:200]
+        act_summary = self.activity.summary(include_preview=activity_preview, intervals=intervals)
+        summary = {"lines": self.line, "turn_context_records": self.counts["turn_context"],
+                   "turns": len([t for t in self.turns.values() if t["context_records"]]),
+                   "metered_turns": len([t for t in self.turns.values() if t["requests"]]),
+                   "requests": len(self.requests), "response_ids": len(self.record_ids),
+                   "compaction_requests": sum(r["compaction"] for r in self.requests),
+                   "tool_calls": sum(t["calls"] for t in self.tools.values()),
+                   "compactions": self.counts["compacted"], "totals": totals,
+                   "totals_source": total_source, "cache_hit_rate": cached / input_total if input_total and cached is not None else None,
+                   "current_input": current, "current_window": window, "current_source": current_source,
+                   "output_speed": self.reply_speeds.summary(),
+                   "current_reading": current_reading, "peak": peak, "start": self.first, "end": self.last,
+                   "duration_seconds": (last - first).total_seconds() if first and last else None}
+        residency = tool_residency(self.items, self.requests, self.events)
+        streak = longest_failure_streak(self.activity.retry_groups())
+        turns_list = list(self.turns.values())
         return {
             **({"turn_replay": self.activity.replay_index(self.requests, self.events)} if activity_preview else {}),
             "schema_version": 1, "path": str(self.path), "meta": self.meta,
-            "activity": self.activity.summary(include_preview=activity_preview, intervals=intervals),
+            "activity": act_summary,
             "categories": [{"key": k, "name": n, "color": c} for k, n, c in CATEGORIES],
-            "summary": {"lines": self.line, "turn_context_records": self.counts["turn_context"],
-                        "turns": len([t for t in self.turns.values() if t["context_records"]]),
-                        "metered_turns": len([t for t in self.turns.values() if t["requests"]]),
-                        "requests": len(self.requests), "response_ids": len(self.record_ids),
-                        "compaction_requests": sum(r["compaction"] for r in self.requests),
-                        "tool_calls": sum(t["calls"] for t in self.tools.values()),
-                        "compactions": self.counts["compacted"], "totals": totals,
-                        "totals_source": total_source, "cache_hit_rate": cached / input_total if input_total and cached is not None else None,
-                        "current_input": current, "current_window": window, "current_source": current_source,
-                        "output_speed": self.reply_speeds.summary(),
-                        "current_reading": current_reading, "peak": peak, "start": self.first, "end": self.last,
-                        "duration_seconds": (last - first).total_seconds() if first and last else None},
+            "summary": summary,
             "estimates": {"method": "UTF-8 bytes / 4，向上取整；按可见内容权重校准至 request input；不是模型 tokenizer。",
                           "note": "估算值，非官方分类统计 · estimate；加密/未记录内容不可恢复，分类不代表收费类别。",
                           "current": current_request["categories_estimate"] if current_request else [0] * len(KEYS),
                           "live_weights": self.weights,
                           "request_input_sum": input_categories},
             "requests": self.requests, "items": self.items, "events": self.events,
-            "tool_residency": tool_residency(self.items, self.requests, self.events),
+            "tool_residency": residency,
+            "health": compute_health(summary, self.requests, residency, streak, self.activity.visible(),
+                                     turns_list, self.events, activity_failures=act_summary["failures"]),
             "tool_intervals": intervals, "phase_intervals": list(self.trace.spans),
             "log_types": list(self.trace.types), "log_rows": list(self.trace.rows),
             "untimed_tool_lines": [row[0] for row in untimed], "untimed_tools": untimed,
             "failure_points": [{"line": r["line"], "result_line": r.get("failed_at_line", r.get("updated_line", r["line"])),
                                 "name": r["label"], "anchor": activity_anchor(r)} for r in self.activity.failure_rows()],
-            "failure_streak": longest_failure_streak(self.activity.retry_groups()),
-            "turns": list(self.turns.values()), "tools": sorted(self.tools.values(), key=lambda x: (-x["calls"], x["name"])),
+            "failure_streak": streak,
+            "turns": turns_list, "tools": sorted(self.tools.values(), key=lambda x: (-x["calls"], x["name"])),
             "diagnostics": dict(self.counts), "warnings": self.warnings,
         }
 

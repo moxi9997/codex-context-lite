@@ -19,6 +19,8 @@ __REPORT_STYLES__
       </div>
       <button id="findOpen" type="button" aria-haspopup="dialog">查找 / 跳转 <kbd id="findKey">Ctrl K</kbd></button>
       <button id="findBack" type="button" hidden>← 返回跳转前</button>
+      <button id="exportMd" type="button" aria-haspopup="dialog" title="导出脱敏 Markdown 复盘 (e)">脱敏复盘</button>
+      <button id="shortcutsOpen" type="button" aria-haspopup="dialog" aria-label="键盘快捷键" title="键盘快捷键 (?)">?</button>
       <button id="theme" type="button" aria-label="切换主题">切换主题</button>
       <button id="backToInsights" type="button" hidden>← 返回会话汇总</button>
       <div id="insightsControls" class="insights-controls" hidden>
@@ -297,6 +299,31 @@ __REPORT_STYLES__
         </div>
       </div>
     </section>
+    <details class="card health-card" id="healthCard">
+      <summary class="head health-summary">
+        <div class="title-group">
+          <h2 id="healthTitle">会话体检</h2>
+          <span class="health-badge" id="healthGrade">—</span>
+          <strong id="healthScore">—</strong>
+          <span class="meta" id="healthLabel"></span>
+        </div>
+        <span class="estimate-note" id="healthNote">启发式体检分，非官方指标</span>
+      </summary>
+      <div class="body">
+        <div class="health-dims" id="healthDims"></div>
+        <ul id="healthFindings" class="finding-list health-findings"></ul>
+        <div class="compact-rx" id="healthCompactBox">
+          <div class="compact-rx-head">
+            <strong>定制 /compact 建议</strong>
+            <div class="toolbar">
+              <span class="meta" id="healthCopyStatus" role="status"></span>
+              <button type="button" id="healthCopyCompact">复制 /compact</button>
+            </div>
+          </div>
+          <code class="activity-command compact-cmd" id="healthCompactCmd"></code>
+        </div>
+      </div>
+    </details>
     <section class="card" id="findingsCard">
       <div class="head"><h2>诊断线索</h2><span class="estimate-note" id="findingEstimate" hidden>驻留量 ≈ estimate · 估算值，非官方分类统计</span></div>
       <div class="body"><ul id="sessionFindings" class="finding-list"></ul></div>
@@ -379,7 +406,10 @@ __REPORT_STYLES__
         <span class="meta">点击查看请求，横向拖动分析选区</span>
         <span class="estimate-note">分类 ≈ estimate · 估算值，非官方分类统计</span>
       </div>
-      <svg id="timeline" class="timeline" role="img" aria-label="请求上下文时间线"></svg>
+      <div class="timeline-wrap">
+        <svg id="timeline" class="timeline" role="img" aria-label="请求上下文时间线"></svg>
+        <div id="timelineHud" class="timeline-hud" hidden aria-hidden="true"></div>
+      </div>
       <svg id="overview" class="overview" role="img" aria-label="全会话总览，点击定位"></svg>
       <div class="pan">
         <button id="panPrev" aria-label="前一段">‹</button>
@@ -566,8 +596,36 @@ __REPORT_STYLES__
 </main>
 <dialog id="findDialog" aria-labelledby="findTitle"><div role="search" id="findForm">
   <h2 id="findTitle">查找 / 跳转</h2><label>请求号、日志行或功能 <input type="search" id="findQuery" maxlength="96" autocomplete="off" placeholder="R1732、L12914、失败与重试"></label>
-  <div id="findOptions" class="evidence-links"></div><p id="findStatus" class="meta" role="status"></p>
+  <p class="meta find-hint">方向键 ↑↓ 选行 · Tab 切组 · Enter 确认 · Esc 关闭</p>
+  <div id="findOptions" class="find-groups"></div><p id="findStatus" class="meta" role="status"></p>
   <div class="toolbar"><button type="button" id="findGo">跳转</button><button type="button" id="findClose">关闭</button></div></div></dialog>
+<dialog id="shortcutsDialog" aria-labelledby="shortcutsTitle">
+  <h2 id="shortcutsTitle">键盘快捷键</h2>
+  <dl class="shortcut-grid">
+    <div><dt><kbd>⌘K</kbd> / <kbd>Ctrl K</kbd></dt><dd>打开命令与跳转面板</dd></div>
+    <div><dt><kbd>Alt</kbd> + <kbd>[</kbd></dt><dd>返回跳转前位置 / 会话汇总</dd></div>
+    <div><dt><kbd>1</kbd> – <kbd>5</kbd></dt><dd>切换 实时流 / 概览 / 时间线 / 浏览器 / 事件</dd></div>
+    <div><dt><kbd>/</kbd></dt><dd>聚焦当前视图搜索框</dd></div>
+    <div><dt><kbd>j</kbd> / <kbd>k</kbd></dt><dd>在实时流或时间线中切换下一项 / 上一项</dd></div>
+    <div><dt><kbd>e</kbd></dt><dd>打开脱敏 Markdown 复盘导出</dd></div>
+    <div><dt><kbd>t</kbd></dt><dd>切换浅色 / 深色主题</dd></div>
+    <div><dt><kbd>r</kbd></dt><dd>手动刷新原生实时面板</dd></div>
+    <div><dt><kbd>?</kbd></dt><dd>打开或关闭快捷键速查表</dd></div>
+    <div><dt><kbd>Esc</kbd></dt><dd>关闭弹窗或清空搜索焦点</dd></div>
+  </dl>
+  <div class="toolbar"><button type="button" id="shortcutsClose">关闭</button></div>
+</dialog>
+<dialog id="redactedExportDialog" aria-labelledby="redactedExportTitle">
+  <h2 id="redactedExportTitle">导出脱敏 Markdown 复盘</h2>
+  <label class="redact-toggle"><input type="checkbox" id="redactedExportMask" checked> 自动掩码本机路径用户名、邮箱与常见 API Key / Bearer Token</label>
+  <textarea id="redactedExportPreview" readonly rows="12" aria-label="Markdown 复盘预览"></textarea>
+  <p class="small" id="redactedExportStatus" role="status"></p>
+  <div class="toolbar">
+    <button type="button" id="redactedExportCopy">复制 Markdown</button>
+    <button type="button" id="redactedExportSave">下载 .md</button>
+    <button type="button" id="redactedExportClose">关闭</button>
+  </div>
+</dialog>
 <dialog id="lineDialog" aria-labelledby="lineTitle"><h2 id="lineTitle"></h2><dl id="lineFields" class="reading-grid"></dl>
   <button type="button" id="lineClose">返回原位置</button></dialog>
 <dialog id="snippetDialog" aria-labelledby="snippetTitle">

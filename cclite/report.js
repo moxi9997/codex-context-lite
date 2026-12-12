@@ -486,10 +486,12 @@
     const stride = plotWidth / Math.max(1, visible.length);
     const barWidth = Math.max(.25, Math.min(34, stride - (stride > 6 ? 2 : stride > 2 ? 1 : 0)));
     const flags = [];
+    const centers = new Map();
     visible.forEach((group, index) => {
       const request = group.request;
       const value = values[index];
       const center = left + (index + .5) * stride;
+      centers.set(request.step, center);
       const x = center - barWidth / 2;
       const tip = value == null ? baseline : y(value);
       const yTop = Math.min(tip, baseline);
@@ -556,7 +558,39 @@
       chart.append(svg('text', {x, y: height - 5, 'text-anchor': first ? 'start' : last ? 'end' : 'middle'}, label));
     }
     drawOverview(width, left, plotWidth);
+    const cross = svg('line', {id: 'timelineCrosshair', x1: 0, x2: 0, y1: top, y2: top + plotHeight, class: 'timeline-crosshair', visibility: 'hidden'});
+    chart.append(cross);
+    chart._hudMeta = {width, left, top, plotHeight, centers, cross};
+    if (!hoveredStep) $('timelineHud').hidden = true;
     explorer.chart(visible, left, stride, top, plotHeight);
+  }
+
+  function updateTimelineHud(step) {
+    const hud = $('timelineHud'), meta = $('timeline')._hudMeta;
+    if (!step || !meta || !meta.centers.has(step)) {
+      if (meta?.cross) meta.cross.setAttribute('visibility', 'hidden');
+      hud.hidden = true;
+      return;
+    }
+    const req = report.requests[step - 1];
+    if (!req) { hud.hidden = true; return; }
+    const cx = meta.centers.get(step);
+    meta.cross.setAttribute('x1', cx);
+    meta.cross.setAttribute('x2', cx);
+    meta.cross.setAttribute('visibility', 'visible');
+    const cache = cacheReading(req);
+    const pct = req.window > 0 && req.input_tokens != null ? (100 * req.input_tokens / req.window).toFixed(1) + '%' : '—';
+    hud.replaceChildren(
+      element('strong', '', 'R' + req.step + ' · ' + (req.model || '模型未知') + (req.compaction ? ' · 压缩' : '')),
+      element('span', '', '输入 ' + number(req.input_tokens) + ' / ' + number(req.window) + ' (' + pct + ')'),
+      element('span', '', '缓存命中 ' + (cache?.hit != null ? (100 * cache.hit).toFixed(1) + '%' : '—') +
+        (cache?.fresh != null ? ' · 未缓存 ' + number(cache.fresh) : '') +
+        (req.usage?.output_tokens != null ? ' · 输出 ' + number(req.usage.output_tokens) : ''))
+    );
+    hud.hidden = false;
+    const flip = cx > meta.width * 0.58;
+    hud.style.left = flip ? 'auto' : Math.min(meta.width - 20, cx + 10) + 'px';
+    hud.style.right = flip ? Math.max(10, meta.width - cx + 10) + 'px' : 'auto';
   }
 
   function drawOverview(width, left, plotWidth) {
@@ -956,8 +990,89 @@
     if (detail) {
       detail.open = true;
       focusOn(detail.querySelector('summary'));
+      window.ContextGlow?.(detail);
     }
   }
+
+  function renderHealth() {
+    const card = $('healthCard'), h = report.health;
+    card.hidden = !h;
+    if (!h) return;
+    $('healthGrade').textContent = h.grade;
+    $('healthGrade').dataset.grade = h.grade;
+    $('healthScore').textContent = h.score + ' / 100';
+    $('healthLabel').textContent = h.label;
+    $('healthNote').textContent = h.note || '启发式体检分，非官方指标';
+    const dims = $('healthDims');
+    dims.replaceChildren();
+    for (const dim of h.dimensions || []) {
+      const box = element('div', 'health-dim');
+      const head = element('div', 'health-dim-head');
+      head.append(element('strong', '', dim.label), element('span', 'meta', dim.score + '/' + dim.max));
+      const bar = element('div', 'health-dim-bar');
+      const ratio = dim.max > 0 ? dim.score / dim.max : 1;
+      const fill = element('div', 'health-dim-fill');
+      fill.style.width = Math.max(0, Math.min(100, ratio * 100)).toFixed(1) + '%';
+      fill.dataset.level = ratio >= 0.8 ? 'good' : ratio >= 0.5 ? 'warn' : 'bad';
+      bar.append(fill);
+      box.append(head, bar, element('small', 'meta', dim.detail + (dim.measured ? '' : '（未计量）')));
+      dims.append(box);
+    }
+    const list = $('healthFindings');
+    list.replaceChildren();
+    const sevText = {high: '高优先级', medium: '需关注', info: '提示'};
+    for (const f of h.findings || []) {
+      const li = element('li');
+      const sev = element('span', 'health-sev', sevText[f.severity] || '提示');
+      sev.dataset.severity = f.severity || 'info';
+      const head = element('strong', '', f.title);
+      head.prepend(sev);
+      li.append(head, element('span', 'meta', f.detail));
+      if (f.target) {
+        const btn = element('button', 'diagnostic-link', f.target.label || '定位');
+        btn.type = 'button';
+        btn.onclick = () => {
+          const t = f.target;
+          if (t.kind === 'request' && report.requests[t.step - 1]) {
+            rememberTimeline(); pickStep(t.step, true); selectTab($('browserTab'), $('browserTitle'));
+            window.ContextGlow?.($('browserCard'));
+          } else if (t.kind === 'cache_pair' && report.requests[t.from_step - 1] && report.requests[t.to_step - 1]) {
+            openComparison(report.requests[t.from_step - 1], report.requests[t.to_step - 1], '', true);
+            window.ContextGlow?.($('cacheComparison'));
+          } else if (t.kind === 'residency') {
+            openResidency({step: t.step, item_index: t.item_index}, 'healthCard');
+          } else if (t.kind === 'activity_line') {
+            window.ContextActivity.openLine({line: t.line, anchor: t.anchor});
+          } else if (t.kind === 'file_subject' && t.subject) {
+            window.ContextActivity.openSubject?.('file', t.subject);
+          }
+        };
+        li.append(btn);
+      }
+      list.append(li);
+    }
+    if (!list.childElementCount) list.append(element('li', 'meta', '当前未检测到明显风险项。'));
+    $('healthCompactCmd').textContent = h.smart_compact_cmd || '';
+    $('healthCompactBox').hidden = !h.smart_compact_cmd;
+  }
+
+  $('healthCopyCompact').onclick = async () => {
+    const cmd = $('healthCompactCmd').textContent;
+    if (!cmd) return;
+    const btn = $('healthCopyCompact');
+    try {
+      await navigator.clipboard.writeText(cmd);
+      btn.textContent = '✓ 已复制'; btn.classList.add('copied-ok');
+      setText('healthCopyStatus', '已复制定制 /compact 指令。');
+      setTimeout(() => { btn.textContent = '复制 /compact'; btn.classList.remove('copied-ok'); setText('healthCopyStatus', ''); }, 1800);
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents($('healthCompactCmd'));
+      const sel = window.getSelection();
+      sel?.removeAllRanges(); sel?.addRange(range);
+      setText('healthCopyStatus', '剪贴板受限，已选中指令，请按 Ctrl/⌘+C 复制。');
+    }
+  };
 
   document.addEventListener('context-loaded', revealResidency);
   $('returnResidency').onclick = () => {
@@ -1829,6 +1944,7 @@
     }
     if (replayTurn && loadReplay) $('replayRefresh').hidden = false;
     renderSummary();
+    renderHealth();
     renderResidency();
     renderSlowTurns(changed);
     inspectCache();
@@ -1918,9 +2034,12 @@
     const step = Number(event.target.closest('[data-step]')?.dataset.step) || null;
     if (step === hoveredStep) return;
     hoveredStep = step;
+    updateTimelineHud(step);
     renderBrief();
   };
-  $('timeline').onpointerleave = () => { if (hoveredStep) { hoveredStep = null; renderBrief(); } };
+  $('timeline').onpointerleave = () => {
+    if (hoveredStep) { hoveredStep = null; updateTimelineHud(null); renderBrief(); }
+  };
   $('overview').onclick = event => {
     if (!overviewPlot) return;
     const {left, plotWidth} = overviewPlot;

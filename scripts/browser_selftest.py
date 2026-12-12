@@ -578,6 +578,41 @@ jumpTo('R2–R4');check('range syntax goes straight to its four-track selection'
 el('findBack').click();
 jumpTo('失败与重试');check('jump opens the failures workspace',()=>active('activityTab')&&document.querySelector('[data-filter="failure"]').getAttribute('aria-pressed')==='true');
 api.update(original);
+el('overviewTab').click();
+check('v0.7.0 health doctor card renders score grade and compact prescription',()=>{
+  el('healthCard').open=true;
+  return !el('healthCard').hidden && ['A','B','C','D'].includes(el('healthGrade').textContent) &&
+    el('healthDims').children.length===5 && el('healthCompactCmd').textContent.includes('/compact');
+});
+el('findOpen').click();el('findQuery').value='体检';el('findQuery').dispatchEvent(new Event('input'));
+check('v0.7.0 command palette fuzzy highlights matches and supports arrow keys',()=>{
+  const hasMark=!!el('findOptions').querySelector('mark');
+  el('findQuery').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));
+  const hasActive=!!el('findOptions').querySelector('button.is-active');
+  el('findClose').click();
+  return hasMark && hasActive;
+});
+document.body.focus();
+document.dispatchEvent(new KeyboardEvent('keydown',{key:'?',bubbles:true}));
+check('v0.7.0 ? opens keyboard shortcuts cheat sheet',()=>{
+  const open=el('shortcutsDialog').open;
+  el('shortcutsClose').click();
+  return open;
+});
+document.dispatchEvent(new KeyboardEvent('keydown',{key:'3',bubbles:true}));
+check('v0.7.0 numeric shortcut 3 switches directly to timeline tab',()=>active('timelineTab'));
+const firstBar=el('timeline').querySelector('g.bar[data-step]');
+if(firstBar) firstBar.dispatchEvent(new PointerEvent('pointerover',{bubbles:true}));
+check('v0.7.0 timeline hover reveals crosshair HUD without redrawing',()=>!el('timelineHud').hidden && el('timelineHud').textContent.includes('R'));
+el('timeline').dispatchEvent(new PointerEvent('pointerleave',{bubbles:true}));
+check('v0.7.0 timeline leave hides crosshair HUD',()=>el('timelineHud').hidden);
+el('exportMd').click();
+check('v0.7.0 redacted markdown export masks local user paths by default',()=>{
+  const open=el('redactedExportDialog').open;
+  const text=el('redactedExportPreview').value;
+  el('redactedExportClose').click();
+  return open && text.includes('# Codex Context Lite') && !text.includes('/Users/jjianfeng');
+});
 let pre=document.createElement('pre');pre.id='browser-check-results';pre.textContent=JSON.stringify(results);document.body.append(pre);
 })().catch(e=>{let pre=document.createElement('pre');pre.id='browser-check-results';pre.textContent=JSON.stringify([{name:'harness',ok:false,error:e.stack}]);document.body.append(pre)});
 </script>

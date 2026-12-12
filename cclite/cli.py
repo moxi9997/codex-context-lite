@@ -15,6 +15,7 @@ from pathlib import Path
 from .insights import Insights
 from .live import SessionStore
 from .parser import analyze, estimate, read_meta, readable
+from .redact import redact_text
 from .report import write_html, write_snippet
 from .retries import retry_page
 
@@ -210,6 +211,40 @@ def terminal(report):
     return "\n".join(out)
 
 
+def doctor_text(report, as_markdown=False):
+    health = report.get("health") or {}
+    grade = health.get("grade", "--")
+    score = health.get("score", "--")
+    label = health.get("label", "--")
+    dim_rows = [
+        (d["label"], f"{d['score']} / {d['max']}", "已计量" if d.get("measured") else "未计量", d.get("detail", ""))
+        for d in health.get("dimensions") or ()
+    ]
+    lines = [
+        "# codex-context-lite · 会话体检" if as_markdown else "codex-context-lite | 会话体检",
+        f"评级: {grade} ({score}/100 · {label}) · {health.get('note', '启发式体检分，非官方指标')}",
+        "File: " + clean(report.get("path") or "--"),
+        "CWD: " + clean((report.get("meta") or {}).get("cwd") or "--"),
+    ]
+    if dim_rows:
+        tbl = table(("维度", "得分", "状态", "说明"), dim_rows)
+        lines.append(fenced_text(tbl) if as_markdown else tbl)
+    findings = health.get("findings") or []
+    if findings:
+        lines.append("\n## 关键发现" if as_markdown else "\n关键发现:")
+        for item in findings:
+            loc = (item.get("target") or {}).get("label")
+            suffix = f" ({loc})" if loc else ""
+            lines.append(f"- [{item.get('severity', 'info')}] {clean(item['title'])}{suffix}: {clean(item['detail'])}")
+    else:
+        lines.append("\n未检测到明显风险项。")
+    cmd = health.get("smart_compact_cmd")
+    if cmd:
+        lines.append("\n## 定制 /compact 建议" if as_markdown else "\n定制 /compact 建议:")
+        lines.append(fenced_text(cmd) if as_markdown else clean(cmd))
+    return "\n".join(lines) + ("\n" if as_markdown else "")
+
+
 def markdown(report):
     # Keep literal table text safe even if a log includes a Markdown fence.
     return "# codex-context-lite · Context\n\n" + fenced_text(terminal(report)) + "\n"
@@ -371,13 +406,17 @@ def main(argv=None):
     parser.add_argument("--range", type=int, nargs=2, metavar=("FIRST","LAST"), help="片段内的连续请求范围（含两端）")
     parser.add_argument("--open", action="store_true", help="打开 HTML；未指定 --html 时使用默认文件名")
     parser.add_argument("--prompt-input", action="store_true", help="一次隔离的本地 codex debug prompt-input 诊断")
+    parser.add_argument("--doctor", action="store_true", help="输出单会话 5 维启发式体检与定制 /compact 建议")
+    parser.add_argument("--redact", action="store_true", help="对终端与 Markdown 文本输出脱敏（掩码路径用户名、邮箱与密钥）")
     parser.add_argument("--no-color", action="store_true", help="禁用颜色（当前版本所有终端输出均无 ANSI）")
     args = parser.parse_args(argv)
     aggregate = args.all or args.days is not None or args.meter_days is not None
     if args.snippet is None and any(v is not None for v in (args.request, args.compare, args.range)):
         parser.error("--request、--compare 和 --range 需配合 --snippet。")
-    if args.snippet is not None and (aggregate or args.prompt_input):
+    if args.snippet is not None and (aggregate or args.prompt_input or args.doctor):
         parser.error("--snippet 只读取单个会话的既有计量。")
+    if args.doctor and aggregate:
+        parser.error("--doctor 需要指定单个会话。")
     if args.days is not None and args.days <= 0:
         parser.error("--days 必须是正整数。")
     if args.meter_days is not None and args.meter_days <= 0:
@@ -405,13 +444,20 @@ def main(argv=None):
             clip = write_snippet(report, out, target=args.request, base=args.compare, bounds=args.range)
             print(f"脱敏诊断片段 · R{clip['target']} · 范围 R{clip['first']}–R{clip['last']}")
         elif args.json:
-            print(json.dumps(report, ensure_ascii=False, allow_nan=False))
+            payload = report["health"] if args.doctor else report
+            print(json.dumps(payload, ensure_ascii=False, allow_nan=False))
+        elif args.doctor:
+            text = doctor_text(report, as_markdown=args.md)
+            print(redact_text(text) if args.redact else text, end="" if args.md else "\n")
         elif aggregate:
-            print(insights_text(report, args.md))
+            text = insights_text(report, args.md)
+            print(redact_text(text) if args.redact else text)
         elif args.md:
-            print(markdown(report))
+            text = markdown(report)
+            print(redact_text(text) if args.redact else text)
         else:
-            print(terminal(report))
+            text = terminal(report)
+            print(redact_text(text) if args.redact else text)
         if out:
             print("\nHTML: " + str(out.resolve()))
         if args.open and out:

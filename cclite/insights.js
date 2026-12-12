@@ -936,7 +936,7 @@
     if (listMode === 'models') next?.querySelector('summary')?.focus();
     else if (openChat || listMode !== 'sessions') next?.focus();
   };
-  window.ContextInsights = {render, sessionControl, restoreHitFocus(source, action) { pendingHitFocus = {source, action}; }};
+  window.ContextInsights = {render, sessionControl, get: () => report, restoreHitFocus(source, action) { pendingHitFocus = {source, action}; }};
   const data = JSON.parse(byId('reportData').textContent);
   if (data.kind === 'insights') {
     document.body.dataset.insights = 'true';

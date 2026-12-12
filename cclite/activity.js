@@ -496,7 +496,14 @@
         detail.append(link);
         if (row.patches?.[path]) {
           const diff = element('details', 'inline-details');
-          diff.append(element('summary', '', '日志补丁预览'), element('pre', 'replay-detail', row.patches[path]));
+          const pre = element('pre', 'replay-detail diff-view');
+          for (const rawLine of String(row.patches[path]).split(/\r?\n/)) {
+            const cls = rawLine.startsWith('@@') ? 'diff-line diff-hunk' :
+              (rawLine.startsWith('+') && !rawLine.startsWith('+++')) ? 'diff-line diff-add' :
+              (rawLine.startsWith('-') && !rawLine.startsWith('---')) ? 'diff-line diff-del' : 'diff-line';
+            pre.append(element('span', cls, rawLine));
+          }
+          diff.append(element('summary', '', '日志补丁预览'), pre);
           detail.append(diff);
         }
       }
@@ -710,6 +717,10 @@
       window.ContextReport.selectTab($('activityTab'));
       $('activitySearch').value = '#' + hit.line;
       selectFilter('all', true, hit.anchor);
+    },
+    openSubject(group, subject) {
+      window.ContextReport.selectTab($('activityTab'));
+      openSubject(group, subject);
     },
     visibilityChanged() {
       if (!$('activityView').hidden) {
