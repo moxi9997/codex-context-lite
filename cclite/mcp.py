@@ -48,7 +48,8 @@ PREVIOUS_RESOURCES = ("ui://codex-context-lite/context-v2.html",
                       "ui://codex-context-lite/context-0.6.7.html",
                       "ui://codex-context-lite/context-0.6.8.html",
                       "ui://codex-context-lite/context-0.7.0.html",
-                      "ui://codex-context-lite/context-0.8.0.html")
+                      "ui://codex-context-lite/context-0.8.0.html",
+                      "ui://codex-context-lite/context-0.9.0.html")
 PREVIOUS_INSIGHTS_RESOURCES = ("ui://codex-context-lite/insights-0.4.1.html",
                                "ui://codex-context-lite/insights-0.4.3.html",
                                "ui://codex-context-lite/insights-0.4.4.html",
@@ -71,7 +72,8 @@ PREVIOUS_INSIGHTS_RESOURCES = ("ui://codex-context-lite/insights-0.4.1.html",
                                "ui://codex-context-lite/insights-0.6.7.html",
                                "ui://codex-context-lite/insights-0.6.8.html",
                                "ui://codex-context-lite/insights-0.7.0.html",
-                               "ui://codex-context-lite/insights-0.8.0.html")
+                               "ui://codex-context-lite/insights-0.8.0.html",
+                               "ui://codex-context-lite/insights-0.9.0.html")
 MIME = "text/html;profile=mcp-app"
 
 

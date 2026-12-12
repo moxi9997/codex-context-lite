@@ -10,6 +10,7 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from .activity import ActivityLog, activity_anchor
+from .coldstart import compute_cold_start, compute_friction, compute_reasoning, extract_schema_servers
 from .health import compute_health
 from .trace import TraceIndex
 from .residency import tool_residency
@@ -235,6 +236,7 @@ class Analyzer:
         self.warnings = []
         self.activity = ActivityLog()
         self.trace = TraceIndex()
+        self.schema_servers = {}
         self.clock = LocalClock()
         self.reply_speeds = ReplySpeeds()
 
@@ -307,6 +309,7 @@ class Analyzer:
                 if self.items[i]["category"] == "tools":
                     self.retire(i)
             schemas = p.get("tools", [])
+            self.schema_servers = extract_schema_servers(schemas)
             self.add_item("tools", "additional_tools", json.dumps(schemas, ensure_ascii=False), source, slot)
         elif typ == "message":
             role = p.get("role")
@@ -428,8 +431,13 @@ class Analyzer:
         elif typ == "turn_context":
             self.current_turn = owner
             model = p.get("model") if isinstance(p.get("model"), str) else None
+            effort = p.get("effort") or p.get("reasoning_effort")
+            if not effort and isinstance(p.get("collaboration_mode"), dict):
+                effort = p["collaboration_mode"].get("reasoning_effort") or (p["collaboration_mode"].get("settings") or {}).get("reasoning_effort")
             if t:
                 t["context_records"] += 1
+                if isinstance(effort, str) and effort:
+                    t["effort"] = effort
                 if model:
                     if self.turn_models.get(owner) not in (None, model):
                         t["window"] = self.started_windows.get(owner)
@@ -797,6 +805,12 @@ class Analyzer:
         file_activity = sorted(file_map.values(), key=lambda x: (-x["total"], -x["reads"], x["name"]))[:40]
         for rec in file_activity:
             rec["events"] = rec["events"][-12:]
+        tools_sorted = sorted(self.tools.values(), key=lambda x: (-x["calls"], x["name"]))
+        visible_rows = self.activity.visible()
+        phase_list = list(self.trace.spans)
+        cold_start_data = compute_cold_start(self.requests, CATEGORIES, self.schema_servers, tools_sorted, visible_rows)
+        reasoning_data = compute_reasoning(summary, self.requests, turns_list, phase_list)
+        friction_data = compute_friction(turns_list, visible_rows, intervals, activity_anchor)
         return {
             **({"turn_replay": self.activity.replay_index(self.requests, self.events)} if activity_preview else {}),
             "schema_version": 1, "path": str(self.path), "meta": self.meta,
@@ -811,15 +825,19 @@ class Analyzer:
             "requests": self.requests, "items": self.items, "events": self.events,
             "tool_residency": residency,
             "file_activity": file_activity,
-            "health": compute_health(summary, self.requests, residency, streak, self.activity.visible(),
-                                     turns_list, self.events, activity_failures=act_summary["failures"]),
-            "tool_intervals": intervals, "phase_intervals": list(self.trace.spans),
+            "cold_start": cold_start_data,
+            "reasoning": reasoning_data,
+            "friction": friction_data,
+            "health": compute_health(summary, self.requests, residency, streak, visible_rows,
+                                     turns_list, self.events, activity_failures=act_summary["failures"],
+                                     cold_start=cold_start_data, reasoning=reasoning_data, friction=friction_data),
+            "tool_intervals": intervals, "phase_intervals": phase_list,
             "log_types": list(self.trace.types), "log_rows": list(self.trace.rows),
             "untimed_tool_lines": [row[0] for row in untimed], "untimed_tools": untimed,
             "failure_points": [{"line": r["line"], "result_line": r.get("failed_at_line", r.get("updated_line", r["line"])),
                                 "name": r["label"], "anchor": activity_anchor(r)} for r in self.activity.failure_rows()],
             "failure_streak": streak,
-            "turns": turns_list, "tools": sorted(self.tools.values(), key=lambda x: (-x["calls"], x["name"])),
+            "turns": turns_list, "tools": tools_sorted,
             "diagnostics": dict(self.counts), "warnings": self.warnings,
         }
 

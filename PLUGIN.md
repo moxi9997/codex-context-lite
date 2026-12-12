@@ -1,5 +1,7 @@
 # Codex Context Lite 本地插件
 
+**1.0.0** 新增 **冷启动税与 MCP Server 归因**（识别未调用的重型 MCP schema）、**推理占比与思考深度分析**（`reasoning_output_tokens / output_tokens` + `effort`）、**沙箱/审批摩擦度与省钱提速建议清单**、**跨会话 `MCP & Skills` 排行榜**、**离线 HTML 自动内嵌子代理编队**、**质量门禁 CLI `check`**、**`update --sync-codex` 一键同步 Codex 插件缓存**、**动态双语 i18n**、`ignore_workspaces` 过滤与项目参考费用，以及 GitHub Pages 在线 Demo 自动部署。[使用说明](README.md#100-的-codex-深度洞察与工程闭环)
+
 **0.9.0** 新增 **中/英文双语切换（`l`）**、**参考费用 / 缓存省钱 / 预算守护与 5h 滚动燃尽率**（`~/.codex-context-lite.json`）、**纯本地会话星标/标签/批注**（`~/.codex-context-notes.json`）、**跨会话用户提问检索**、**A/B 胜出徽章与一键复制 Markdown**、**轮次步骤甘特瀑布流**、**文件活动双栏检查器与宽屏拖拽分栏**及零安装合成 Demo。[使用说明](README.md#090-的全量能力对齐双语费用燃尽率批注瀑布流与文件检查器)
 
 **0.8.0** 新增 **Codex 子代理编队视图（Fleet）**（按 `parent_thread_id` / `source.subagent` 展示主线程与子代理树并支持一键切入下钻与返回主线程）、**8 个操作符级 CLI 子命令**（`status` / `statusline` / `doctor` / `watch` / `search` / `fleet` / `compare` / `update`）以及原生面板 **主动异常提醒引擎（`🔔`）**（4 项自定义阈值 + 3 分钟冷却 + 可选 Web Audio 提示音）。[使用说明](README.md#080-的子代理编队操作符-cli-与主动提醒)
@@ -60,8 +62,8 @@ py -3 scripts/build_plugin.py --platform windows
 
 默认输出 `dist/codex-context-lite-marketplace/`，以及对应平台的 ZIP：
 
-- `codex-context-lite-plugin-0.9.0-macos.zip` 使用 `python3 -B`。
-- `codex-context-lite-plugin-0.9.0-windows.zip` 使用 `py -3 -B`，需要已安装 Python 3.9+ 和 Python Launcher。
+- `codex-context-lite-plugin-1.0.0-macos.zip` 使用 `python3 -B`。
+- `codex-context-lite-plugin-1.0.0-windows.zip` 使用 `py -3 -B`，需要已安装 Python 3.9+ 和 Python Launcher。
 
 也可以通过 `--release` 一次性产出双平台 ZIP、跨平台热更新包（`codex-context-lite-bundle.json.gz`）和 `manifest.json`（推送 `v*` 标签时由 `.github/workflows/release.yml` 自动构建并发布到 GitHub Releases）：
 
@@ -72,7 +74,7 @@ python3 scripts/build_plugin.py --release
 ### 在线检查与热更新
 
 - **面板内更新**：在 Codex 面板顶栏点击版本号（例如 `v0.7.0`）打开更新窗口，点击「检查更新」与「一键更新」，完成后重启 Codex 即可生效。
-- **CLI 更新**：`python3 codex_context_lite.py --check-update` / `python3 codex_context_lite.py --update`（支持 `--dry-run` 与 `--json`）。
+- **CLI 更新**：`python3 codex_context_lite.py update --check` / `python3 codex_context_lite.py update`（支持 `--dry-run` 与 `--json`）；加 `--sync-codex` 可下载 SHA-256 校验后的平台插件包并自动执行 `codex plugin marketplace add` / `codex plugin add` 同步更新 Codex 插件缓存。
 - **单行安装（自动校验 SHA-256）**：
   - macOS / Linux：`curl -fsSL https://raw.githubusercontent.com/moxi9997/codex-context-lite/main/scripts/install.sh | bash`
   - Windows PowerShell：`irm https://raw.githubusercontent.com/moxi9997/codex-context-lite/main/scripts/install.ps1 | iex`

@@ -12,6 +12,7 @@ import unicodedata
 import webbrowser
 from pathlib import Path
 
+from .fleet import FleetIndex
 from .insights import Insights
 from .live import SessionStore
 from .ops import SUBCOMMANDS, run_subcommand
@@ -19,7 +20,7 @@ from .parser import analyze, estimate, read_meta, readable
 from .redact import redact_text
 from .report import write_html, write_snippet
 from .retries import retry_page
-from .updater import apply_update, check_update
+from .updater import apply_update, check_update, sync_codex_plugin
 
 
 def codex_home():
@@ -240,6 +241,11 @@ def doctor_text(report, as_markdown=False):
             lines.append(f"- [{item.get('severity', 'info')}] {clean(item['title'])}{suffix}: {clean(item['detail'])}")
     else:
         lines.append("\n未检测到明显风险项。")
+    recs = health.get("recommendations") or []
+    if recs:
+        lines.append("\n## 省钱与提速建议" if as_markdown else "\n省钱与提速建议:")
+        for rec in recs:
+            lines.append("- " + clean(rec))
     cmd = health.get("smart_compact_cmd")
     if cmd:
         lines.append("\n## 定制 /compact 建议" if as_markdown else "\n定制 /compact 建议:")
@@ -425,6 +431,7 @@ def main(argv=None):
     parser.add_argument("--redact", action="store_true", help="对终端与 Markdown 文本输出脱敏（掩码路径用户名、邮箱与密钥）")
     parser.add_argument("--check-update", action="store_true", help="手动检查 GitHub Releases 是否有新版本（默认零后台联网）")
     parser.add_argument("--update", action="store_true", help="下载并应用 SHA-256 校验通过的最新更新包（失败自动回滚）")
+    parser.add_argument("--sync-codex", action="store_true", help="配合 --update 下载校验平台 ZIP 并同步 Codex 插件缓存")
     parser.add_argument("--force", action="store_true", help="配合 --update 强制重新应用最新更新包")
     parser.add_argument("--dry-run", action="store_true", help="配合 --update 仅下载与校验，不写入本地文件")
     parser.add_argument("--no-color", action="store_true", help="禁用颜色（当前版本所有终端输出均无 ANSI）")
@@ -432,7 +439,12 @@ def main(argv=None):
     if args.check_update or args.update:
         if args.check_update and args.update:
             parser.error("--check-update 与 --update 不能同时指定。")
-        res = apply_update(force=args.force, dry_run=args.dry_run) if args.update else check_update()
+        if args.update and args.sync_codex:
+            res = sync_codex_plugin(dry_run=args.dry_run)
+        elif args.update:
+            res = apply_update(force=args.force, dry_run=args.dry_run)
+        else:
+            res = check_update()
         if args.json:
             print(json.dumps(res, ensure_ascii=False, allow_nan=False))
         elif not res.get("ok"):
@@ -480,6 +492,14 @@ def main(argv=None):
             if report["prompt_input"]["status"] != "ok":
                 print(report["prompt_input"]["note"], file=sys.stderr)
         if out and args.snippet is None:
+            if not aggregate and source is not None:
+                store = SessionStore(home)
+                resolved_src = Path(source).resolve()
+                match_row = next((r for r in store.sessions() if r["_path"] == resolved_src), None)
+                if match_row is not None:
+                    flt = FleetIndex(store).build(match_row, anchor_report=report)
+                    if flt["subagent_count"] > 0:
+                        report["fleet"] = flt
             write_html(report, out)
         if args.snippet is not None:
             clip = write_snippet(report, out, target=args.request, base=args.compare, bounds=args.range)

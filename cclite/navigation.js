@@ -18,6 +18,8 @@
   const sections = [
     ['会话体检','overviewTab','healthCard','诊断入口'],
     ['子代理编队','overviewTab','fleetCard','诊断入口'],
+    ['冷启动税与 MCP','overviewTab','coldStartCard','诊断入口'],
+    ['推理占比分析','overviewTab','reasoningCard','诊断入口'],
     ['文件活动检查器','overviewTab','fileInspectorCard','诊断入口'],
     ['失败与重试','activityTab','activityFilters','诊断入口'],
     ['目标窗口','timelineTab','capacity','诊断入口'],

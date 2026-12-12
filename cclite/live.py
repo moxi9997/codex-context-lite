@@ -33,6 +33,9 @@ def view_report(report, view):
     if view == "activity":
         data["tool_residency"] = None
         data["health"] = None
+        data["cold_start"] = None
+        data["reasoning"] = None
+        data["friction"] = None
         data["failure_streak"] = None
         for field in ("requests", "turns", "items", "events", "tools", "tool_intervals", "phase_intervals", "log_types", "log_rows", "untimed_tools", "untimed_tool_lines", "failure_points", "file_activity"):
             data[field] = []

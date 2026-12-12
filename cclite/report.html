@@ -209,6 +209,7 @@ __REPORT_STYLES__
           <button type="button" data-mode="projects" aria-pressed="false">项目排行</button>
           <button type="button" data-mode="tools" aria-pressed="false">工具排行</button>
           <button type="button" data-mode="models" aria-pressed="false">模型用量</button>
+          <button type="button" data-mode="mcp" aria-pressed="false">MCP & Skills</button>
           <button type="button" data-mode="activity" id="lookupMode" aria-pressed="false" hidden>日志搜索</button>
         </div>
         <div class="toolbar insights-session-controls">
@@ -333,6 +334,10 @@ __REPORT_STYLES__
       <div class="body">
         <div class="health-dims" id="healthDims"></div>
         <ul id="healthFindings" class="finding-list health-findings"></ul>
+        <div class="compact-rx" id="healthRecsBox" hidden>
+          <strong>省钱与提速建议</strong>
+          <ul id="healthRecs" class="finding-list"></ul>
+        </div>
         <div class="compact-rx" id="healthCompactBox">
           <div class="compact-rx-head">
             <strong>定制 /compact 建议</strong>
@@ -356,6 +361,39 @@ __REPORT_STYLES__
       </summary>
       <div class="body">
         <ul id="fleetMembers" class="fleet-list"></ul>
+      </div>
+    </details>
+    <details class="card coldstart-card" id="coldStartCard" hidden>
+      <summary class="head health-summary">
+        <div class="title-group">
+          <h2 id="coldStartTitle">冷启动税与 MCP 归因</h2>
+          <span class="health-badge" id="coldStartBadge">—</span>
+          <span class="meta" id="coldStartUnused"></span>
+        </div>
+        <span class="estimate-note">前缀与 schema 为 ≈ estimate · 调用为实测</span>
+      </summary>
+      <div class="body">
+        <div class="coldstart-prefix" id="coldStartPrefix"></div>
+        <div class="table-scroll"><table>
+          <thead><tr><th scope="col">来源 / MCP Server</th><th scope="col" class="num">Schema 工具数</th><th scope="col" class="num">≈ Schema Token</th><th scope="col" class="num">实测调用</th><th scope="col" class="num">失败</th><th scope="col">状态</th></tr></thead>
+          <tbody id="coldStartRows"></tbody>
+        </table></div>
+      </div>
+    </details>
+    <details class="card reasoning-card" id="reasoningCard" hidden>
+      <summary class="head health-summary">
+        <div class="title-group">
+          <h2 id="reasoningTitle">推理占比与思考深度</h2>
+          <span class="health-badge" id="reasoningBadge">—</span>
+          <span class="meta" id="reasoningMeta"></span>
+        </div>
+        <span class="meta">基于官方 reasoning_output_tokens 与 turn_context</span>
+      </summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th scope="col">轮次</th><th scope="col">模型 / Effort</th><th scope="col" class="num">输出 Token</th><th scope="col" class="num">推理 Token</th><th scope="col" class="num">推理占比</th><th scope="col" class="num">推理耗时</th></tr></thead>
+          <tbody id="reasoningRows"></tbody>
+        </table></div>
       </div>
     </details>
     <section class="card" id="findingsCard">

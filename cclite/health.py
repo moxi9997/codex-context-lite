@@ -34,7 +34,8 @@ def _cache_hit(request):
     return max(0.0, min(1.0, cached / inp))
 
 
-def compute_health(summary, requests, residency, failure_streak, activity_rows, turns, events, activity_failures=0):
+def compute_health(summary, requests, residency, failure_streak, activity_rows, turns, events, activity_failures=0,
+                   *, cold_start=None, reasoning=None, friction=None):
     """Compute an evidence-linked heuristic health check (0-100) and /compact draft."""
     ordinary = sorted(
         (r for r in (requests or ()) if not r.get("compaction")),
@@ -245,6 +246,47 @@ def compute_health(summary, requests, residency, failure_streak, activity_rows, 
             "detail": f"共 {len(repeated_reads)} 个文件被读取 ≥3 次，建议按行号范围读取以减少上下文重复。",
             "target": {"kind": "file_subject", "subject": top_path, "label": f"查看 {_basename(top_path)} 历史"},
         })
+    if friction and (friction.get("sandbox_or_approval_errors") or friction.get("aborted_turns") or friction.get("interrupted_tools")):
+        sample = (friction.get("samples") or [None])[0]
+        findings.append({
+            "id": "sandbox_friction",
+            "severity": "medium" if (friction.get("sandbox_or_approval_errors", 0) + friction.get("aborted_turns", 0)) >= 2 else "info",
+            "title": (
+                f"沙箱/审批与中止摩擦：拦截 {friction.get('sandbox_or_approval_errors', 0)} 次 · "
+                f"中止轮次 {friction.get('aborted_turns', 0)} · 中断工具 {friction.get('interrupted_tools', 0)}"
+            ),
+            "detail": "建议排查权限拦截命令或放宽对应目录的 Codex 审批规则，减少无效重试与等待。",
+            "target": {"kind": "activity_line", "line": sample["line"], "anchor": sample.get("anchor"),
+                       "label": f"查看 L{sample['line']}"} if sample else None,
+        })
+
+    recommendations = []
+    if cold_start and cold_start.get("unused_mcp_count"):
+        unused_names = [s["server"] for s in (cold_start.get("mcp_servers") or ()) if s.get("unused")][:3]
+        recommendations.append(
+            f"精简 MCP：停用本会话未调用的 MCP Server（{', '.join(unused_names)}），"
+            f"每轮可减少 ≈{cold_start.get('unused_schema_tokens_estimate', 0):,} Token 固定 schema 前缀。"
+        )
+    if heavy_residency:
+        top = heavy_residency[0]
+        recommendations.append(
+            f"缩短工具输出：L{top['line']} 的 {top['tool']} 输出跨 {top['requests']} 个请求驻留"
+            f"（≈{top['token_requests_estimate']:,} Token·请求），建议命令增加行数限制或分页过滤。"
+        )
+    if reasoning and reasoning.get("heavy_turns_count"):
+        recommendations.append(
+            f"调节思考深度：共 {reasoning['heavy_turns_count']} 轮推理输出占比 ≥70%，"
+            "简单修改/查询任务可适当降低 effort 以节省输出 Token 与等待时间。"
+        )
+    if friction and (friction.get("sandbox_or_approval_errors") or friction.get("long_wait_tools")):
+        recommendations.append(
+            f"减少审批/长等待摩擦：检测到 {friction.get('sandbox_or_approval_errors', 0)} 次疑似沙箱/权限拦截与 "
+            f"{friction.get('long_wait_tools', 0)} 次 ≥30s 工具等待，建议预检权限并拆分阻塞命令。"
+        )
+    if repeated_reads:
+        recommendations.append(
+            f"避免反复整文件读入：{_basename(repeated_reads[0][0])} 等 {len(repeated_reads)} 个文件被读取 ≥3 次，建议按行号范围读取。"
+        )
 
     goal = next((t.get("user_preview") for t in reversed(turns or ()) if t.get("user_preview")), "")
     goal_snippet = _collapse(goal, 64)
@@ -270,7 +312,8 @@ def compute_health(summary, requests, residency, failure_streak, activity_rows, 
             {"key": "efficiency", "label": "上下文精简", "score": eff_score, "max": 15, "measured": eff_measured, "detail": eff_detail},
             {"key": "speed", "label": "响应速度", "score": speed_score, "max": 10, "measured": speed_measured, "detail": speed_detail},
         ],
-        "findings": findings[:5],
+        "findings": findings[:6],
+        "recommendations": recommendations[:5],
         "edited_files": recent_edited,
         "repeated_reads": [{"path": p, "name": _basename(p), "count": c} for p, c in repeated_reads[:5]],
         "smart_compact_cmd": smart_compact_cmd,

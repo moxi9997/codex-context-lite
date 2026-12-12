@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="light" data-version="0.9.0" data-entrypoint="">
+<html lang="zh-CN" data-theme="light" data-version="1.0.0" data-entrypoint="">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -976,6 +976,11 @@ button.panel-version.has-update { color: #16a34a; border-color: #16a34a88; }
   .browser#browserSplit { grid-template-columns: 1fr; }
   .browser-splitter { display: none; }
 }
+.coldstart-card > summary, .reasoning-card > summary { list-style: none; cursor: pointer; }
+.coldstart-card > summary::-webkit-details-marker, .reasoning-card > summary::-webkit-details-marker { display: none; }
+.coldstart-card .health-summary h2::before, .reasoning-card .health-summary h2::before { content: '▸ '; color: var(--muted); }
+.coldstart-card[open] .health-summary h2::before, .reasoning-card[open] .health-summary h2::before { content: '▾ '; }
+.coldstart-prefix { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 
 </style>
 </head>
@@ -1179,6 +1184,7 @@ button.panel-version.has-update { color: #16a34a; border-color: #16a34a88; }
           <button type="button" data-mode="projects" aria-pressed="false">项目排行</button>
           <button type="button" data-mode="tools" aria-pressed="false">工具排行</button>
           <button type="button" data-mode="models" aria-pressed="false">模型用量</button>
+          <button type="button" data-mode="mcp" aria-pressed="false">MCP & Skills</button>
           <button type="button" data-mode="activity" id="lookupMode" aria-pressed="false" hidden>日志搜索</button>
         </div>
         <div class="toolbar insights-session-controls">
@@ -1303,6 +1309,10 @@ button.panel-version.has-update { color: #16a34a; border-color: #16a34a88; }
       <div class="body">
         <div class="health-dims" id="healthDims"></div>
         <ul id="healthFindings" class="finding-list health-findings"></ul>
+        <div class="compact-rx" id="healthRecsBox" hidden>
+          <strong>省钱与提速建议</strong>
+          <ul id="healthRecs" class="finding-list"></ul>
+        </div>
         <div class="compact-rx" id="healthCompactBox">
           <div class="compact-rx-head">
             <strong>定制 /compact 建议</strong>
@@ -1326,6 +1336,39 @@ button.panel-version.has-update { color: #16a34a; border-color: #16a34a88; }
       </summary>
       <div class="body">
         <ul id="fleetMembers" class="fleet-list"></ul>
+      </div>
+    </details>
+    <details class="card coldstart-card" id="coldStartCard" hidden>
+      <summary class="head health-summary">
+        <div class="title-group">
+          <h2 id="coldStartTitle">冷启动税与 MCP 归因</h2>
+          <span class="health-badge" id="coldStartBadge">—</span>
+          <span class="meta" id="coldStartUnused"></span>
+        </div>
+        <span class="estimate-note">前缀与 schema 为 ≈ estimate · 调用为实测</span>
+      </summary>
+      <div class="body">
+        <div class="coldstart-prefix" id="coldStartPrefix"></div>
+        <div class="table-scroll"><table>
+          <thead><tr><th scope="col">来源 / MCP Server</th><th scope="col" class="num">Schema 工具数</th><th scope="col" class="num">≈ Schema Token</th><th scope="col" class="num">实测调用</th><th scope="col" class="num">失败</th><th scope="col">状态</th></tr></thead>
+          <tbody id="coldStartRows"></tbody>
+        </table></div>
+      </div>
+    </details>
+    <details class="card reasoning-card" id="reasoningCard" hidden>
+      <summary class="head health-summary">
+        <div class="title-group">
+          <h2 id="reasoningTitle">推理占比与思考深度</h2>
+          <span class="health-badge" id="reasoningBadge">—</span>
+          <span class="meta" id="reasoningMeta"></span>
+        </div>
+        <span class="meta">基于官方 reasoning_output_tokens 与 turn_context</span>
+      </summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th scope="col">轮次</th><th scope="col">模型 / Effort</th><th scope="col" class="num">输出 Token</th><th scope="col" class="num">推理 Token</th><th scope="col" class="num">推理占比</th><th scope="col" class="num">推理耗时</th></tr></thead>
+          <tbody id="reasoningRows"></tbody>
+        </table></div>
       </div>
     </details>
     <section class="card" id="findingsCard">
@@ -1679,7 +1722,7 @@ button.panel-version.has-update { color: #16a34a; border-color: #16a34a88; }
   <p class="small" id="snippetStatus" role="status"></p>
   <textarea id="snippetSource" readonly hidden aria-label="可复制的完整脱敏 HTML" rows="5"></textarea>
 </dialog>
-<script id="reportData" type="application/json">{"turn_replay":{"t1":[{"line":3,"kind":"user","label":"用户消息","timestamp":"2026-01-01T08:00:02.125+08:00","detail":"old context"},{"line":4,"kind":"request","label":"请求 R1","timestamp":"2026-01-01T08:00:05.125+08:00","step":1},{"line":6,"kind":"request","label":"压缩请求 R2","timestamp":"2026-01-01T08:00:04.125+08:00","step":2},{"line":7,"kind":"system","label":"上下文压缩","timestamp":"2026-01-01T08:00:07.125+08:00"},{"line":9,"kind":"request","label":"请求 R3","timestamp":"2026-01-01T08:00:05.125+08:00","step":3}]},"schema_version":1,"path":"/Users/jjianfeng/Documents/antigravity/codex_plugins/context/tests/fixtures/compaction.jsonl","meta":{"id":"thread-1","session_id":"session-1","cwd":"C:\\Users\\测试 用户\\项目","model_provider":null,"cli_version":"fixture","originator":null,"parent_thread_id":null,"source":null,"history_base":null,"base_instructions":{"chars":1080,"preview":"SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真","estimate_tokens":353}},"activity":{"revision":3,"total":2,"failures":0,"failure_turns":["t1"],"turn_failures":0,"latest_line":7,"latest_at":"2026-01-01T08:00:07.125+08:00","running":false,"pending_tools":[],"last_activity_at":"2026-01-01T08:00:07.125+08:00","ended_at":null,"end_kind":null,"retry_groups":{},"entries":[{"line":7,"timestamp":"2026-01-01T08:00:07.125+08:00","kind":"system","label":"上下文压缩","preview":"","command":"","status":null,"exit_code":null,"duration_ms":null,"turn_id":"t1"},{"line":3,"timestamp":"2026-01-01T08:00:02.125+08:00","kind":"user","label":"用户消息","preview":"old context","command":"","status":null,"exit_code":null,"duration_ms":null,"turn_id":"t1"}],"older_failures":[],"older_slow_tools":[],"older_history":[]},"categories":[{"key":"system","name":"System Prompt","color":"#6366f1"},{"key":"tools","name":"Tool Schemas","color":"#f59e0b"},{"key":"user","name":"User Messages","color":"#22c55e"},{"key":"inject","name":"Injected Context","color":"#a855f7"},{"key":"skill","name":"Skill Injections","color":"#f97316"},{"key":"assistant","name":"Assistant Messages","color":"#3b82f6"},{"key":"tool","name":"Tool Results","color":"#14b8a6"}],"summary":{"lines":10,"turn_context_records":1,"turns":1,"metered_turns":1,"requests":3,"response_ids":3,"compaction_requests":1,"tool_calls":0,"compactions":1,"totals":{"input_tokens":180,"cached_input_tokens":80,"output_tokens":30,"reasoning_output_tokens":10,"total_tokens":210},"totals_source":"token_count.info.total_token_usage","cache_hit_rate":0.4444444444444444,"current_input":80,"current_window":1000,"current_source":"token_count.last_token_usage","output_speed":{"samples":0,"content_tokens":0,"duration_ms":0,"tokens_per_second":null,"latest":null},"current_reading":{"line":9,"timestamp":"2026-01-01T08:00:04.125+08:00","model":"test-model","step":3,"pending_items":0,"pending_model":null,"pending_compaction":false},"peak":{"input_tokens":100,"window":1000,"line":5,"timestamp":"2026-01-01T08:00:05.125+08:00","model":"test-model","step":1},"start":"2026-01-01T08:00:00.125+08:00","end":"2026-01-01T08:00:07.125+08:00","duration_seconds":7.0},"estimates":{"method":"UTF-8 bytes / 4，向上取整；按可见内容权重校准至 request input；不是模型 tokenizer。","note":"估算值，非官方分类统计 · estimate；加密/未记录内容不可恢复，分类不代表收费类别。","current":[79,0,1,0,0,0,0],"live_weights":[353,0,5,0,0,0,0],"request_input_sum":[178,0,2,0,0,0,0]},"requests":[{"line":4,"timestamp":"2026-01-01T08:00:04.125+08:00","turn_id":"t1","model":"test-model","window":1000,"usage":{"input_tokens":100,"cached_input_tokens":40,"output_tokens":20,"reasoning_output_tokens":5,"total_tokens":120},"input_tokens":100,"response_id":"r1","source":"token_usage_record","compaction":false,"token_count_line":5,"metered_at":"2026-01-01T08:00:05.125+08:00","step":1,"categories_estimate":[99,0,1,0,0,0,0]},{"line":6,"timestamp":"2026-01-01T08:00:04.125+08:00","turn_id":"t1","model":"test-model","window":1000,"usage":{"input_tokens":900,"cached_input_tokens":800,"output_tokens":40,"reasoning_output_tokens":5,"total_tokens":940},"input_tokens":900,"response_id":"rc","source":"token_usage_record","compaction":true,"step":2,"categories_estimate":[892,0,8,0,0,0,0]},{"line":9,"timestamp":"2026-01-01T08:00:04.125+08:00","turn_id":"t1","model":"test-model","window":1000,"usage":{"input_tokens":80,"cached_input_tokens":40,"output_tokens":10,"reasoning_output_tokens":5,"total_tokens":90},"input_tokens":80,"response_id":"r2","source":"token_usage_record","compaction":false,"token_count_line":10,"metered_at":"2026-01-01T08:00:05.125+08:00","step":3,"categories_estimate":[79,0,1,0,0,0,0]}],"items":[{"index":0,"category":"system","label":"base instructions","preview":"SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真","chars":1080,"estimate_tokens":353,"line":1,"end_line":null,"source":"session_meta","slot":null,"turn_id":null},{"index":1,"category":"user","label":"user","preview":"old context","chars":11,"estimate_tokens":3,"line":3,"end_line":7,"source":"response_item","slot":null,"turn_id":"t1"},{"index":2,"category":"user","label":"user","preview":"retained new context","chars":20,"estimate_tokens":5,"line":7,"end_line":null,"source":"compacted","slot":1,"turn_id":null}],"events":[{"kind":"compaction","description":"上下文压缩","line":7,"timestamp":"2026-01-01T08:00:07.125+08:00","turn_id":"t1","response_id":"rc","history_available":true,"encrypted_summaries":0,"step":3,"prior_history_available":true,"before_step":1,"after_step":3,"before_input":100,"after_input":80,"group_line":7,"group_index":1,"group_size":1,"delta":-20,"trend":{"steps":[3],"stop":"end"}}],"tool_residency":{"measured_requests":2,"outputs":0,"sources":[],"missing_histories":0,"top":[],"top_repeated":null},"file_activity":[],"health":{"method":"heuristic","note":"启发式体检分，非官方指标","score":76,"grade":"B","label":"良好","dimensions":[{"key":"cache","label":"缓存效率","score":6,"max":30,"measured":true,"detail":"命中率 44.4% · 同模型突降 0 次"},{"key":"window","label":"窗口余量","score":25,"max":25,"measured":true,"detail":"当前占用 8.0% (80 / 1,000)"},{"key":"stability","label":"运行稳定","score":20,"max":20,"measured":true,"detail":"工具失败 0 次"},{"key":"efficiency","label":"上下文精简","score":15,"max":15,"measured":false,"detail":"高驻留输出 0 项 · 重复读文件 0 个"},{"key":"speed","label":"响应速度","score":10,"max":10,"measured":false,"detail":"暂无速度或 TTFT 计量"}],"findings":[],"edited_files":[],"repeated_reads":[],"smart_compact_cmd":"/compact 请压缩上下文并保留：当前目标「old context」；保留未完成计划、关键结论与报错根因，丢弃已完成的中间读文件全文与历史重试日志。"},"tool_intervals":[],"phase_intervals":[],"log_types":["session_meta","turn_context","response_item.message","token_usage_record","event_msg.token_count","compacted"],"log_rows":[[0,1767225600125],[1,1767225601125],[2,1767225602125],[3,1767225604125],[4,1767225605125],[3,1767225604125],[5,1767225607125],[4,1767225605125],[3,1767225604125],[4,1767225605125]],"untimed_tool_lines":[],"untimed_tools":[],"failure_points":[],"failure_streak":null,"turns":[{"turn_id":"t1","models":["test-model"],"start":"2026-01-01T08:00:01.125+08:00","end":null,"last_seen":"2026-01-01T08:00:07.125+08:00","peak_input":100,"tool_calls":0,"requests":3,"aborted":false,"context_records":1,"ttft_ms":null,"duration_ms":null,"user_preview":"old context","window":1000}],"tools":[],"diagnostics":{"session_meta":1,"turn_context":1,"response_item":1,"response_item/message":1,"token_usage_record":3,"event_msg":3,"event_msg/token_count":3,"compacted":1,"reset_token_counts":1},"warnings":[],"source_snapshot":{"bytes":5882,"mtime_ns":1797092297475784833}}</script>
+<script id="reportData" type="application/json">{"turn_replay":{"t1":[{"line":3,"kind":"user","label":"用户消息","timestamp":"2026-01-01T08:00:02.125+08:00","detail":"old context"},{"line":4,"kind":"request","label":"请求 R1","timestamp":"2026-01-01T08:00:05.125+08:00","step":1},{"line":6,"kind":"request","label":"压缩请求 R2","timestamp":"2026-01-01T08:00:04.125+08:00","step":2},{"line":7,"kind":"system","label":"上下文压缩","timestamp":"2026-01-01T08:00:07.125+08:00"},{"line":9,"kind":"request","label":"请求 R3","timestamp":"2026-01-01T08:00:05.125+08:00","step":3}]},"schema_version":1,"path":"/Users/jjianfeng/Documents/antigravity/codex_plugins/context/tests/fixtures/compaction.jsonl","meta":{"id":"thread-1","session_id":"session-1","cwd":"C:\\Users\\测试 用户\\项目","model_provider":null,"cli_version":"fixture","originator":null,"parent_thread_id":null,"source":null,"history_base":null,"base_instructions":{"chars":1080,"preview":"SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真","estimate_tokens":353}},"activity":{"revision":3,"total":2,"failures":0,"failure_turns":["t1"],"turn_failures":0,"latest_line":7,"latest_at":"2026-01-01T08:00:07.125+08:00","running":false,"pending_tools":[],"last_activity_at":"2026-01-01T08:00:07.125+08:00","ended_at":null,"end_kind":null,"retry_groups":{},"entries":[{"line":7,"timestamp":"2026-01-01T08:00:07.125+08:00","kind":"system","label":"上下文压缩","preview":"","command":"","status":null,"exit_code":null,"duration_ms":null,"turn_id":"t1"},{"line":3,"timestamp":"2026-01-01T08:00:02.125+08:00","kind":"user","label":"用户消息","preview":"old context","command":"","status":null,"exit_code":null,"duration_ms":null,"turn_id":"t1"}],"older_failures":[],"older_slow_tools":[],"older_history":[]},"categories":[{"key":"system","name":"System Prompt","color":"#6366f1"},{"key":"tools","name":"Tool Schemas","color":"#f59e0b"},{"key":"user","name":"User Messages","color":"#22c55e"},{"key":"inject","name":"Injected Context","color":"#a855f7"},{"key":"skill","name":"Skill Injections","color":"#f97316"},{"key":"assistant","name":"Assistant Messages","color":"#3b82f6"},{"key":"tool","name":"Tool Results","color":"#14b8a6"}],"summary":{"lines":10,"turn_context_records":1,"turns":1,"metered_turns":1,"requests":3,"response_ids":3,"compaction_requests":1,"tool_calls":0,"compactions":1,"totals":{"input_tokens":180,"cached_input_tokens":80,"output_tokens":30,"reasoning_output_tokens":10,"total_tokens":210},"totals_source":"token_count.info.total_token_usage","cache_hit_rate":0.4444444444444444,"current_input":80,"current_window":1000,"current_source":"token_count.last_token_usage","output_speed":{"samples":0,"content_tokens":0,"duration_ms":0,"tokens_per_second":null,"latest":null},"current_reading":{"line":9,"timestamp":"2026-01-01T08:00:04.125+08:00","model":"test-model","step":3,"pending_items":0,"pending_model":null,"pending_compaction":false},"peak":{"input_tokens":100,"window":1000,"line":5,"timestamp":"2026-01-01T08:00:05.125+08:00","model":"test-model","step":1},"start":"2026-01-01T08:00:00.125+08:00","end":"2026-01-01T08:00:07.125+08:00","duration_seconds":7.0},"estimates":{"method":"UTF-8 bytes / 4，向上取整；按可见内容权重校准至 request input；不是模型 tokenizer。","note":"估算值，非官方分类统计 · estimate；加密/未记录内容不可恢复，分类不代表收费类别。","current":[79,0,1,0,0,0,0],"live_weights":[353,0,5,0,0,0,0],"request_input_sum":[178,0,2,0,0,0,0]},"requests":[{"line":4,"timestamp":"2026-01-01T08:00:04.125+08:00","turn_id":"t1","model":"test-model","window":1000,"usage":{"input_tokens":100,"cached_input_tokens":40,"output_tokens":20,"reasoning_output_tokens":5,"total_tokens":120},"input_tokens":100,"response_id":"r1","source":"token_usage_record","compaction":false,"token_count_line":5,"metered_at":"2026-01-01T08:00:05.125+08:00","step":1,"categories_estimate":[99,0,1,0,0,0,0]},{"line":6,"timestamp":"2026-01-01T08:00:04.125+08:00","turn_id":"t1","model":"test-model","window":1000,"usage":{"input_tokens":900,"cached_input_tokens":800,"output_tokens":40,"reasoning_output_tokens":5,"total_tokens":940},"input_tokens":900,"response_id":"rc","source":"token_usage_record","compaction":true,"step":2,"categories_estimate":[892,0,8,0,0,0,0]},{"line":9,"timestamp":"2026-01-01T08:00:04.125+08:00","turn_id":"t1","model":"test-model","window":1000,"usage":{"input_tokens":80,"cached_input_tokens":40,"output_tokens":10,"reasoning_output_tokens":5,"total_tokens":90},"input_tokens":80,"response_id":"r2","source":"token_usage_record","compaction":false,"token_count_line":10,"metered_at":"2026-01-01T08:00:05.125+08:00","step":3,"categories_estimate":[79,0,1,0,0,0,0]}],"items":[{"index":0,"category":"system","label":"base instructions","preview":"SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真实日志 SYNTHETIC BASE INSTRUCTIONS · 非真","chars":1080,"estimate_tokens":353,"line":1,"end_line":null,"source":"session_meta","slot":null,"turn_id":null},{"index":1,"category":"user","label":"user","preview":"old context","chars":11,"estimate_tokens":3,"line":3,"end_line":7,"source":"response_item","slot":null,"turn_id":"t1"},{"index":2,"category":"user","label":"user","preview":"retained new context","chars":20,"estimate_tokens":5,"line":7,"end_line":null,"source":"compacted","slot":1,"turn_id":null}],"events":[{"kind":"compaction","description":"上下文压缩","line":7,"timestamp":"2026-01-01T08:00:07.125+08:00","turn_id":"t1","response_id":"rc","history_available":true,"encrypted_summaries":0,"step":3,"prior_history_available":true,"before_step":1,"after_step":3,"before_input":100,"after_input":80,"group_line":7,"group_index":1,"group_size":1,"delta":-20,"trend":{"steps":[3],"stop":"end"}}],"tool_residency":{"measured_requests":2,"outputs":0,"sources":[],"missing_histories":0,"top":[],"top_repeated":null},"file_activity":[],"cold_start":{"note":"前缀分类与 schema 体积为 ≈ estimate；调用与失败来自日志实测","first_step":1,"first_input_tokens":100,"first_window":1000,"first_occupancy_pct":10.0,"prefix_categories":{"system":99,"tools":0,"inject":0,"skill":0},"prefix_total_estimate":99,"prefix_share_of_r1_pct":99.0,"prefix_share_of_window_pct":9.9,"mcp_servers":[],"unused_mcp_count":0,"unused_schema_tokens_estimate":0},"reasoning":{"total_output_tokens":30,"total_reasoning_tokens":10,"reasoning_ratio":0.3333,"measured":true,"efforts":[],"heavy_turns_count":0,"turns":[{"index":1,"turn_id":"t1","model":"test-model","effort":null,"output_tokens":70,"reasoning_tokens":15,"reasoning_ratio":0.2143,"reasoning_ms":null,"duration_ms":null,"heavy_reasoning":false}]},"friction":{"aborted_turns":0,"aborted_duration_ms":0,"interrupted_tools":0,"sandbox_or_approval_errors":0,"long_wait_tools":0,"total_events":0,"samples":[]},"health":{"method":"heuristic","note":"启发式体检分，非官方指标","score":76,"grade":"B","label":"良好","dimensions":[{"key":"cache","label":"缓存效率","score":6,"max":30,"measured":true,"detail":"命中率 44.4% · 同模型突降 0 次"},{"key":"window","label":"窗口余量","score":25,"max":25,"measured":true,"detail":"当前占用 8.0% (80 / 1,000)"},{"key":"stability","label":"运行稳定","score":20,"max":20,"measured":true,"detail":"工具失败 0 次"},{"key":"efficiency","label":"上下文精简","score":15,"max":15,"measured":false,"detail":"高驻留输出 0 项 · 重复读文件 0 个"},{"key":"speed","label":"响应速度","score":10,"max":10,"measured":false,"detail":"暂无速度或 TTFT 计量"}],"findings":[],"recommendations":[],"edited_files":[],"repeated_reads":[],"smart_compact_cmd":"/compact 请压缩上下文并保留：当前目标「old context」；保留未完成计划、关键结论与报错根因，丢弃已完成的中间读文件全文与历史重试日志。"},"tool_intervals":[],"phase_intervals":[],"log_types":["session_meta","turn_context","response_item.message","token_usage_record","event_msg.token_count","compacted"],"log_rows":[[0,1767225600125],[1,1767225601125],[2,1767225602125],[3,1767225604125],[4,1767225605125],[3,1767225604125],[5,1767225607125],[4,1767225605125],[3,1767225604125],[4,1767225605125]],"untimed_tool_lines":[],"untimed_tools":[],"failure_points":[],"failure_streak":null,"turns":[{"turn_id":"t1","models":["test-model"],"start":"2026-01-01T08:00:01.125+08:00","end":null,"last_seen":"2026-01-01T08:00:07.125+08:00","peak_input":100,"tool_calls":0,"requests":3,"aborted":false,"context_records":1,"ttft_ms":null,"duration_ms":null,"user_preview":"old context","window":1000}],"tools":[],"diagnostics":{"session_meta":1,"turn_context":1,"response_item":1,"response_item/message":1,"token_usage_record":3,"event_msg":3,"event_msg/token_count":3,"compacted":1,"reset_token_counts":1},"warnings":[],"source_snapshot":{"bytes":5882,"mtime_ns":1797092297475784833}}</script>
 <script>
 function formatOutputSpeed(reading) {
   return Number.isFinite(reading?.tokens_per_second) ? reading.tokens_per_second.toFixed(1) + ' tok/s' : '—';
@@ -4307,6 +4350,13 @@ function createRequestExplorer({getReport, element, svg, number, percent, measur
       list.append(li);
     }
     if (!list.childElementCount) list.append(element('li', 'meta', '当前未检测到明显风险项。'));
+    const recs = h.recommendations || [];
+    const recBox = $('healthRecsBox'), recList = $('healthRecs');
+    if (recBox && recList) {
+      recList.replaceChildren();
+      for (const tip of recs) recList.append(element('li', 'meta', tip));
+      recBox.hidden = !recs.length;
+    }
     $('healthCompactCmd').textContent = h.smart_compact_cmd || '';
     $('healthCompactBox').hidden = !h.smart_compact_cmd;
   }
@@ -5249,6 +5299,9 @@ function createRequestExplorer({getReport, element, svg, number, percent, measur
     if (replayTurn && loadReplay) $('replayRefresh').hidden = false;
     renderSummary();
     renderHealth();
+    if (report.fleet) renderFleet(report.fleet);
+    renderColdStart();
+    renderReasoning();
     renderResidency();
     renderFileInspector();
     renderSlowTurns(changed);
@@ -5507,6 +5560,84 @@ function createRequestExplorer({getReport, element, svg, number, percent, measur
     return pre;
   }
 
+  function renderColdStart() {
+    const card = $('coldStartCard'), cs = report.cold_start;
+    if (!card || !cs || (!cs.first_step && !(cs.mcp_servers && cs.mcp_servers.length))) {
+      if (card) card.hidden = true;
+      return;
+    }
+    card.hidden = false;
+    $('coldStartBadge').textContent = cs.prefix_share_of_r1_pct != null
+      ? 'R' + cs.first_step + ' 前缀 ≈' + cs.prefix_share_of_r1_pct + '%'
+      : cs.mcp_servers.length + ' 个来源';
+    $('coldStartUnused').textContent = cs.unused_mcp_count
+      ? cs.unused_mcp_count + ' 个 MCP 未调用（≈' + number(cs.unused_schema_tokens_estimate) + ' tok schema）'
+      : (cs.prefix_share_of_window_pct != null ? '占首请求窗口 ≈' + cs.prefix_share_of_window_pct + '%' : '');
+    const pref = $('coldStartPrefix');
+    pref.replaceChildren();
+    const labels = {system: 'System Prompt', tools: 'Tool Schemas', inject: 'Injected Context', skill: 'Skill Injections'};
+    for (const [k, label] of Object.entries(labels)) {
+      const val = cs.prefix_categories?.[k];
+      if (!val) continue;
+      pref.append(element('span', 'activity-detail', label + ' ≈' + number(val)));
+    }
+    const rows = $('coldStartRows');
+    rows.replaceChildren();
+    for (const srv of cs.mcp_servers || []) {
+      const tr = element('tr');
+      const state = srv.unused ? '未调用 · 可精简' : srv.is_mcp ? 'MCP 已使用' : '内置工具';
+      const badge = element('span', srv.unused ? 'health-sev' : 'meta', state);
+      if (srv.unused) badge.dataset.severity = 'medium';
+      const tdState = element('td'); tdState.append(badge);
+      tr.append(
+        element('td', 'path', srv.server),
+        element('td', 'num', srv.schema_tools ? number(srv.schema_tools) : '—'),
+        element('td', 'num', srv.schema_tokens_estimate ? '≈' + number(srv.schema_tokens_estimate) : '—'),
+        element('td', 'num', number(srv.calls)),
+        element('td', 'num', number(srv.failures)),
+        tdState,
+      );
+      rows.append(tr);
+    }
+    if (!rows.childElementCount) emptyRow(rows, 6, '当前会话暂无工具或 MCP schema 记录');
+  }
+
+  function renderReasoning() {
+    const card = $('reasoningCard'), rs = report.reasoning;
+    if (!card || !rs || (!rs.measured && !(rs.turns && rs.turns.length))) {
+      if (card) card.hidden = true;
+      return;
+    }
+    card.hidden = false;
+    $('reasoningBadge').textContent = rs.measured ? '推理占比 ' + (rs.reasoning_ratio * 100).toFixed(1) + '%' : '暂无推理计量';
+    const metaParts = [];
+    if (rs.efforts?.length) metaParts.push('Effort: ' + rs.efforts.join(' / '));
+    if (rs.heavy_turns_count) metaParts.push(rs.heavy_turns_count + ' 轮重度思考（≥70%）');
+    $('reasoningMeta').textContent = metaParts.join(' · ');
+    const rows = $('reasoningRows');
+    rows.replaceChildren();
+    for (const t of (rs.turns || []).slice(0, 30)) {
+      const tr = element('tr');
+      const ratioTxt = t.reasoning_ratio != null ? (t.reasoning_ratio * 100).toFixed(1) + '%' : '—';
+      const ratioCell = element('td', 'num', ratioTxt);
+      if (t.heavy_reasoning) {
+        const tag = element('span', 'health-sev', '高占比');
+        tag.dataset.severity = 'medium';
+        ratioCell.append(' ', tag);
+      }
+      tr.append(
+        element('td', 'path', '第 ' + t.index + ' 轮'),
+        element('td', 'path', [t.model || '—', t.effort].filter(Boolean).join(' · ')),
+        element('td', 'num', number(t.output_tokens)),
+        element('td', 'num', number(t.reasoning_tokens)),
+        ratioCell,
+        element('td', 'num', t.reasoning_ms != null ? measuredTime(t.reasoning_ms) : '—'),
+      );
+      rows.append(tr);
+    }
+    if (!rows.childElementCount) emptyRow(rows, 6, '当前会话暂无按轮推理计量');
+  }
+
   function renderFileInspector() {
     const card = $('fileInspectorCard'), files = report.file_activity || [];
     card.hidden = !files.length;
@@ -5613,6 +5744,8 @@ function createRequestExplorer({getReport, element, svg, number, percent, measur
   const sections = [
     ['会话体检','overviewTab','healthCard','诊断入口'],
     ['子代理编队','overviewTab','fleetCard','诊断入口'],
+    ['冷启动税与 MCP','overviewTab','coldStartCard','诊断入口'],
+    ['推理占比分析','overviewTab','reasoningCard','诊断入口'],
     ['文件活动检查器','overviewTab','fileInspectorCard','诊断入口'],
     ['失败与重试','activityTab','activityFilters','诊断入口'],
     ['目标窗口','timelineTab','capacity','诊断入口'],
@@ -6091,6 +6224,8 @@ function createRequestExplorer({getReport, element, svg, number, percent, measur
     healthTitle: 'Session Health',
     healthCopyCompact: 'Copy /compact',
     fleetTitle: 'Subagent Fleet',
+    coldStartTitle: 'Cold-Start Tax & MCP',
+    reasoningTitle: 'Reasoning Ratio & Effort',
     residencyTitle: 'Tool Output Residency',
     browseToolHistory: 'Browse by Program / File',
     fileInspectorTitle: 'File Activity Inspector',
@@ -6136,8 +6271,24 @@ function createRequestExplorer({getReport, element, svg, number, percent, measur
     '请求缓存诊断': 'Request Cache Diagnostics',
     '命令与文件历史': 'Command & File History',
     '正在等什么': 'Pending Tools',
+    '最新活动': 'Latest Activity',
+    '最近活动': 'Last Activity',
+    '静默时长': 'Idle Time',
+    '窗口占用': 'Window Usage',
+    '输出速度': 'Output Speed',
+    '本轮失败': 'Turn Fails',
+    '参考消费（估算）': 'Ref Cost (est.)',
+    '缓存命中省钱': 'Cache Savings',
+    '8h 工作日预测': '8h Workday Est.',
+    '工具': 'Tool',
+    '调用': 'Calls',
+    '输出': 'Outputs',
+    '计时': 'Timed',
+    '均值 / 秒': 'Avg / s',
+    '总计 / 秒': 'Total / s',
+    '轮次': 'Turn',
+    '状态': 'Status',
     '全部': 'All',
-    '工具': 'Tools',
     '失败': 'Failures',
     '模型': 'Model',
     '用户': 'User',
@@ -6151,9 +6302,25 @@ function createRequestExplorer({getReport, element, svg, number, percent, measur
     '恢复更新': 'Resume',
     '查看慢轮次': 'Slow Turns & Waterfall',
     '数据口径、来源与诊断': 'Methodology, Sources & Diagnostics',
+    '来源 / MCP Server': 'Source / MCP Server',
+    'Schema 工具数': 'Schema Tools',
+    '实测调用': 'Measured Calls',
+    '输出 Token': 'Output Tokens',
+    '推理 Token': 'Reasoning Tokens',
+    '推理占比': 'Reasoning Ratio',
+    '推理耗时': 'Reasoning Time',
+    '省钱与提速建议': 'Optimization Playbook',
+    '定制 /compact 建议': 'Tailored /compact Prompt',
+    '涉及会话': 'Sessions',
+    '调用次数': 'Calls',
+    'Schema 估算': 'Schema Est.',
+    '平均单次': 'Avg / Call',
+    '读取次数': 'Reads',
+    '跨会话 MCP Server 开销排行': 'Cross-Session MCP Server Cost Ranking',
+    'Skill 注入与读取记录': 'Skill Injections & Reads',
   };
 
-  let lang = 'zh';
+  let lang = 'zh', applying = false, queued = false;
   function remember(node) {
     if (!Object.prototype.hasOwnProperty.call(node.dataset, 'zhText')) {
       node.dataset.zhText = node.textContent;
@@ -6161,37 +6328,42 @@ function createRequestExplorer({getReport, element, svg, number, percent, measur
   }
   function apply(next) {
     lang = next === 'en' ? 'en' : 'zh';
-    document.documentElement.dataset.lang = lang;
-    document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
-    const toggle = document.getElementById('langToggle');
-    if (toggle) {
-      toggle.textContent = lang === 'en' ? '中文' : 'EN';
-      toggle.setAttribute('aria-label', lang === 'en' ? '切换为简体中文 (l)' : 'Switch to English (l)');
-    }
-    for (const [id, enText] of Object.entries(EN_BY_ID)) {
-      const node = document.getElementById(id);
-      if (!node) continue;
-      remember(node);
-      node.textContent = lang === 'en' ? enText : node.dataset.zhText;
-    }
-    const selectors = 'h1,h2,h3,summary,summary > strong,button[data-filter],button[data-mode],#showSlowTurns,#liveRefresh,#livePause';
-    for (const node of document.querySelectorAll(selectors)) {
-      if (node.id && EN_BY_ID[node.id]) continue;
-      if (node.children.length > 0 && !node.matches('button[data-mode]')) continue;
-      if (node.matches('button[data-mode]')) {
-        const first = node.firstChild;
-        if (first && first.nodeType === 3) {
-          const raw = node.dataset.zhText ?? first.textContent.trim();
-          if (!node.dataset.zhText) node.dataset.zhText = raw;
-          if (EN_EXACT[raw]) first.textContent = (lang === 'en' ? EN_EXACT[raw] : raw) + (node.children.length ? ' ' : '');
-        }
-        continue;
+    applying = true;
+    try {
+      document.documentElement.dataset.lang = lang;
+      document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+      const toggle = document.getElementById('langToggle');
+      if (toggle) {
+        toggle.textContent = lang === 'en' ? '中文' : 'EN';
+        toggle.setAttribute('aria-label', lang === 'en' ? '切换为简体中文 (l)' : 'Switch to English (l)');
       }
-      const raw = node.dataset.zhText ?? node.textContent.trim();
-      if (EN_EXACT[raw]) {
+      for (const [id, enText] of Object.entries(EN_BY_ID)) {
+        const node = document.getElementById(id);
+        if (!node) continue;
         remember(node);
-        node.textContent = lang === 'en' ? EN_EXACT[raw] : node.dataset.zhText;
+        node.textContent = lang === 'en' ? enText : node.dataset.zhText;
       }
+      const selectors = 'h1,h2,h3,th,summary,summary > strong,.compact-rx strong,button[data-filter],button[data-mode],.activity-stat span,.economy-cell span,#showSlowTurns,#liveRefresh,#livePause';
+      for (const node of document.querySelectorAll(selectors)) {
+        if (node.id && EN_BY_ID[node.id]) continue;
+        if (node.children.length > 0 && !node.matches('button[data-mode]')) continue;
+        if (node.matches('button[data-mode]')) {
+          const first = node.firstChild;
+          if (first && first.nodeType === 3) {
+            const raw = node.dataset.zhText ?? first.textContent.trim();
+            if (!node.dataset.zhText) node.dataset.zhText = raw;
+            if (EN_EXACT[raw]) first.textContent = (lang === 'en' ? EN_EXACT[raw] : raw) + (node.children.length ? ' ' : '');
+          }
+          continue;
+        }
+        const raw = node.dataset.zhText ?? node.textContent.trim();
+        if (EN_EXACT[raw]) {
+          remember(node);
+          node.textContent = lang === 'en' ? EN_EXACT[raw] : node.dataset.zhText;
+        }
+      }
+    } finally {
+      applying = false;
     }
   }
   function toggle() {
@@ -6200,6 +6372,14 @@ function createRequestExplorer({getReport, element, svg, number, percent, measur
     apply(next);
   }
   document.getElementById('langToggle')?.addEventListener('click', toggle);
+  if (typeof MutationObserver === 'function') {
+    const observer = new MutationObserver(() => {
+      if (applying || lang !== 'en' || queued) return;
+      queued = true;
+      Promise.resolve().then(() => { queued = false; if (lang === 'en') apply('en'); });
+    });
+    observer.observe(document.body, {childList: true, subtree: true});
+  }
   try {
     const saved = localStorage.getItem(STORAGE);
     if (saved === 'en') apply('en');

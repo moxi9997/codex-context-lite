@@ -16,9 +16,9 @@ from .lookup import ActivitySearch
 from .notes import list_noted_sessions, save_session_note
 from .parser import analyze
 from .redact import redact_text
-from .updater import apply_update, check_update
+from .updater import apply_update, check_update, sync_codex_plugin
 
-SUBCOMMANDS = frozenset({"status", "statusline", "doctor", "watch", "search", "fleet", "compare", "update", "burn", "note", "notes", "config"})
+SUBCOMMANDS = frozenset({"status", "statusline", "doctor", "watch", "search", "fleet", "compare", "update", "burn", "note", "notes", "config", "check"})
 
 
 def _short_num(value):
@@ -423,11 +423,19 @@ def run_subcommand(cmd, argv, *, helpers):
     if cmd == "update":
         p = argparse.ArgumentParser(prog="codex-context-lite update")
         p.add_argument("--check", action="store_true", help="仅检查版本，不应用更新")
+        p.add_argument("--sync-codex", action="store_true", help="下载校验平台 ZIP 并调用 codex plugin add 同步 Codex 插件缓存")
+        p.add_argument("--platform", choices=("macos", "windows"), default=None)
+        p.add_argument("--install-dir", default=None)
         p.add_argument("--dry-run", action="store_true")
         p.add_argument("--force", action="store_true")
         p.add_argument("--json", action="store_true")
         args = p.parse_args(argv)
-        res = check_update() if args.check else apply_update(force=args.force, dry_run=args.dry_run)
+        if args.sync_codex:
+            res = sync_codex_plugin(platform=args.platform, install_dir=args.install_dir, dry_run=args.dry_run)
+        elif args.check:
+            res = check_update()
+        else:
+            res = apply_update(force=args.force, dry_run=args.dry_run)
         if args.json:
             print(json.dumps(res, ensure_ascii=False, allow_nan=False))
         elif not res.get("ok"):
@@ -528,5 +536,73 @@ def run_subcommand(cmd, argv, *, helpers):
         cfg = load_config(bypass_cache=True)
         print(json.dumps({"path": str(get_config_path()), "config": cfg}, ensure_ascii=False, indent=2))
         return 0
+
+    if cmd == "check":
+        p = argparse.ArgumentParser(prog="codex-context-lite check", description="Agent 质量门禁检查（不达标返回退出码 2）")
+        p.add_argument("--session", metavar="ID_OR_PATH")
+        p.add_argument("--max-occupancy", type=float, default=None, help="最大允许窗口占用百分比，如 85")
+        p.add_argument("--min-cache", type=float, default=None, help="最低允许缓存命中率（0-1 或 0-100），如 0.75 或 75")
+        p.add_argument("--max-failures", type=int, default=None, help="最大允许工具失败次数，如 2")
+        p.add_argument("--min-health", type=int, default=None, help="最低允许启发式体检分（0-100），如 75")
+        p.add_argument("--max-reasoning-ratio", type=float, default=None, help="最大允许推理输出占比（0-1 或 0-100），如 0.7 或 70")
+        p.add_argument("--json", action="store_true")
+        args = p.parse_args(argv)
+        home = codex_home()
+        source = select_session(home, args.session)
+        report = analyze(source)
+        payload = _status_payload(report)
+        reason = report.get("reasoning") or {}
+
+        def norm_ratio(val):
+            return val / 100.0 if val > 1.0 else val
+
+        checks = []
+
+        def add_check(name, actual, threshold, passed, actual_str, threshold_str):
+            checks.append({
+                "name": name, "actual": actual, "threshold": threshold,
+                "passed": bool(passed), "actual_text": actual_str, "threshold_text": threshold_str,
+            })
+
+        if args.max_occupancy is not None:
+            occ = payload["occupancy_pct"]
+            add_check("max_occupancy", occ, args.max_occupancy, occ is None or occ <= args.max_occupancy,
+                      f"{occ:.1f}%" if occ is not None else "未计量", f"<= {args.max_occupancy:.1f}%")
+        if args.min_cache is not None:
+            th = norm_ratio(args.min_cache)
+            hit = payload["cache_hit_rate"]
+            add_check("min_cache", hit, th, hit is None or hit >= th,
+                      f"{hit * 100:.1f}%" if hit is not None else "未计量", f">= {th * 100:.1f}%")
+        if args.max_failures is not None:
+            fail = payload["failures"]
+            add_check("max_failures", fail, args.max_failures, fail <= args.max_failures,
+                      str(fail), f"<= {args.max_failures}")
+        if args.min_health is not None:
+            sc = payload["health_score"]
+            add_check("min_health", sc, args.min_health, sc is not None and sc >= args.min_health,
+                      f"{sc}/100" if sc is not None else "未计量", f">= {args.min_health}/100")
+        if args.max_reasoning_ratio is not None:
+            th = norm_ratio(args.max_reasoning_ratio)
+            rr = reason.get("reasoning_ratio")
+            add_check("max_reasoning_ratio", rr, th, rr is None or rr <= th,
+                      f"{rr * 100:.1f}%" if rr is not None else "未计量", f"<= {th * 100:.1f}%")
+
+        if not checks:
+            # Default balanced baseline when no flags are explicitly passed
+            occ = payload["occupancy_pct"]
+            sc = payload["health_score"]
+            add_check("max_occupancy", occ, 85.0, occ is None or occ <= 85.0,
+                      f"{occ:.1f}%" if occ is not None else "未计量", "<= 85.0%")
+            add_check("min_health", sc, 60, sc is not None and sc >= 60,
+                      f"{sc}/100" if sc is not None else "未计量", ">= 60/100")
+
+        ok = all(c["passed"] for c in checks)
+        result = {"ok": ok, "path": payload["path"], "checks": checks}
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False, allow_nan=False))
+        else:
+            rows = [("PASS" if c["passed"] else "FAIL", c["name"], c["actual_text"], c["threshold_text"]) for c in checks]
+            print(f"codex-context-lite | 质量门禁 · {'PASS' if ok else 'FAIL'}\n" + table(("结果", "检查项", "实测值", "阈值"), rows))
+        return 0 if ok else 2
 
     raise ValueError("未知子命令: " + str(cmd))

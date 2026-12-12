@@ -19,7 +19,7 @@ GITHUB_REPO = 'moxi9997/codex-context-lite'
 FILES = (
     '.codex-plugin/plugin.json', '.mcp.json',
     'codex_context_lite.py', 'codex_context_mcp.py',
-    'cclite/__init__.py', 'cclite/cli.py', 'cclite/ops.py', 'cclite/parser.py', 'cclite/speed.py', 'cclite/residency.py', 'cclite/health.py', 'cclite/redact.py', 'cclite/updater.py', 'cclite/fleet.py', 'cclite/config.py', 'cclite/burn.py', 'cclite/notes.py', 'cclite/report.py', 'cclite/report.html',
+    'cclite/__init__.py', 'cclite/cli.py', 'cclite/ops.py', 'cclite/parser.py', 'cclite/speed.py', 'cclite/residency.py', 'cclite/coldstart.py', 'cclite/health.py', 'cclite/redact.py', 'cclite/updater.py', 'cclite/fleet.py', 'cclite/config.py', 'cclite/burn.py', 'cclite/notes.py', 'cclite/report.py', 'cclite/report.html',
     'cclite/report.css', 'cclite/report.js', 'cclite/activity.py', 'cclite/activity.js', 'cclite/retries.py',
     'cclite/snippet.py', 'cclite/snippet.html', 'cclite/snippet.js',
     'cclite/live.py', 'cclite/mcp.py', 'cclite/panel.js', 'cclite/insights.py', 'cclite/insights.js', 'cclite/lookup.py',

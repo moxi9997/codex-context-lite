@@ -639,6 +639,14 @@
       const nameCell = element('span', 'insights-rank-name');
       nameCell.append(element('strong', 'insights-ellipsis', name));
       if (projects && row.cwd && row.cwd !== name) nameCell.append(element('span', 'meta insights-ellipsis', row.cwd));
+      if (projects && row.ref_cost_usd > 0) {
+        const econ = rootReport?.economy || {};
+        const cur = displayCurrency || econ.currency || 'USD';
+        const rate = cur === 'CNY' ? (econ.cny_rate || 7.2) : 1;
+        const sym = cur === 'CNY' ? '¥' : '$';
+        nameCell.append(element('span', 'meta', '≈ ' + sym + (row.ref_cost_usd * rate).toFixed(2) +
+          (row.cache_savings_usd > 0 ? ' · 省 ' + sym + (row.cache_savings_usd * rate).toFixed(2) : '')));
+      }
       const measure = element('span', 'insights-rank-value', projects ? displayTokens(value) : number(value));
       const rail = element('span', 'insights-rank-rail');
       const fill = element('i');
@@ -734,7 +742,7 @@
     byId('lookupPane').hidden = !lookup;
     byId('insightsSessions').hidden = lookup;
     search.placeholder = {sessions:'搜索标题、项目、模型或标签', projects:'搜索项目目录', tools:'搜索工具名称', models:'搜索模型',
-      activity:'搜索命令、文件、报错或用户提问'}[listMode];
+      mcp:'搜索 MCP Server 或 Skill 名称', activity:'搜索命令、文件、报错或用户提问'}[listMode];
     search.setAttribute('aria-label', search.placeholder);
     byId('insightsSort').hidden = !sessions;
     byId('insightsStarFilter').hidden = !sessions;
@@ -750,8 +758,46 @@
       byId('insightsSessionColumns').hidden = true;
       byId('insightsToolFilter').hidden = true;
       if (listMode === 'models') renderModels();
+      else if (listMode === 'mcp') renderMcpSkills();
       else renderRanking();
     }
+  }
+
+  function renderMcpSkills() {
+    const list = byId('insightsSessions'), columns = byId('insightsRankColumns');
+    const query = search.value.trim().toLocaleLowerCase();
+    columns.replaceChildren(...['MCP Server / Skill', '涉及会话', '≈ Schema / 调用'].map(label => element('span', '', label)));
+    list.replaceChildren();
+    const mcps = (report.mcp_ranking || []).filter(m => !query || m.server.toLocaleLowerCase().includes(query));
+    const skills = report.skills_summary || {injected_sessions: 0, total_injections: 0, skills_read: []};
+    for (const m of mcps) {
+      const row = element('div', 'insights-rank-row');
+      const nameCell = element('span', 'insights-rank-name');
+      nameCell.append(element('strong', 'insights-ellipsis', m.server));
+      const sub = m.unused_sessions
+        ? '已加载但未调用：' + m.unused_sessions + ' / ' + m.sessions + ' 会话'
+        : '活跃 ' + m.active_sessions + ' / ' + m.sessions + ' 会话';
+      nameCell.append(element('span', 'meta', sub));
+      const metric = element('span', 'insights-rank-value',
+        (m.avg_schema_tokens_estimate ? '≈' + number(m.avg_schema_tokens_estimate) + ' tok/会话 · ' : '') + number(m.calls) + ' 次调用');
+      row.append(nameCell, element('span', 'meta', number(m.sessions)), metric);
+      list.append(row);
+    }
+    const readSkills = (skills.skills_read || []).filter(s => !query || s.name.toLocaleLowerCase().includes(query));
+    if (skills.injected_sessions || readSkills.length) {
+      const head = element('div', 'body meta', 'Skills 统计 · ' + number(skills.injected_sessions) + ' 个会话含显式技能目录注入（共 ' + number(skills.total_injections) + ' 次）');
+      list.append(head);
+      for (const s of readSkills) {
+        const row = element('div', 'insights-rank-row');
+        const nameCell = element('span', 'insights-rank-name');
+        nameCell.append(element('strong', 'insights-ellipsis', 'Skill: ' + s.name));
+        row.append(nameCell, element('span', 'meta', number(s.sessions)), element('span', 'insights-rank-value', number(s.reads) + ' 次读取'));
+        list.append(row);
+      }
+    }
+    if (!list.childElementCount) list.append(element('p', 'body muted', '所选范围暂无 MCP Server 或显式 Skills 统计记录'));
+    columns.hidden = !mcps.length && !readSkills.length;
+    setPaging(0, '项');
   }
 
   function switchList(mode) {
@@ -1048,6 +1094,7 @@
     const cur = displayCurrency || rootReport?.economy?.currency || 'USD';
     displayCurrency = cur === 'CNY' ? 'USD' : 'CNY';
     renderEconomy();
+    if (listMode === 'projects' || listMode === 'models') renderList();
   });
   byId('taskCopyMd')?.addEventListener('click', async () => {
     if (!lastAbMd) return;

@@ -1089,6 +1089,13 @@
       list.append(li);
     }
     if (!list.childElementCount) list.append(element('li', 'meta', '当前未检测到明显风险项。'));
+    const recs = h.recommendations || [];
+    const recBox = $('healthRecsBox'), recList = $('healthRecs');
+    if (recBox && recList) {
+      recList.replaceChildren();
+      for (const tip of recs) recList.append(element('li', 'meta', tip));
+      recBox.hidden = !recs.length;
+    }
     $('healthCompactCmd').textContent = h.smart_compact_cmd || '';
     $('healthCompactBox').hidden = !h.smart_compact_cmd;
   }
@@ -2031,6 +2038,9 @@
     if (replayTurn && loadReplay) $('replayRefresh').hidden = false;
     renderSummary();
     renderHealth();
+    if (report.fleet) renderFleet(report.fleet);
+    renderColdStart();
+    renderReasoning();
     renderResidency();
     renderFileInspector();
     renderSlowTurns(changed);
@@ -2287,6 +2297,84 @@
       pre.append(element('span', cls, rawLine));
     }
     return pre;
+  }
+
+  function renderColdStart() {
+    const card = $('coldStartCard'), cs = report.cold_start;
+    if (!card || !cs || (!cs.first_step && !(cs.mcp_servers && cs.mcp_servers.length))) {
+      if (card) card.hidden = true;
+      return;
+    }
+    card.hidden = false;
+    $('coldStartBadge').textContent = cs.prefix_share_of_r1_pct != null
+      ? 'R' + cs.first_step + ' 前缀 ≈' + cs.prefix_share_of_r1_pct + '%'
+      : cs.mcp_servers.length + ' 个来源';
+    $('coldStartUnused').textContent = cs.unused_mcp_count
+      ? cs.unused_mcp_count + ' 个 MCP 未调用（≈' + number(cs.unused_schema_tokens_estimate) + ' tok schema）'
+      : (cs.prefix_share_of_window_pct != null ? '占首请求窗口 ≈' + cs.prefix_share_of_window_pct + '%' : '');
+    const pref = $('coldStartPrefix');
+    pref.replaceChildren();
+    const labels = {system: 'System Prompt', tools: 'Tool Schemas', inject: 'Injected Context', skill: 'Skill Injections'};
+    for (const [k, label] of Object.entries(labels)) {
+      const val = cs.prefix_categories?.[k];
+      if (!val) continue;
+      pref.append(element('span', 'activity-detail', label + ' ≈' + number(val)));
+    }
+    const rows = $('coldStartRows');
+    rows.replaceChildren();
+    for (const srv of cs.mcp_servers || []) {
+      const tr = element('tr');
+      const state = srv.unused ? '未调用 · 可精简' : srv.is_mcp ? 'MCP 已使用' : '内置工具';
+      const badge = element('span', srv.unused ? 'health-sev' : 'meta', state);
+      if (srv.unused) badge.dataset.severity = 'medium';
+      const tdState = element('td'); tdState.append(badge);
+      tr.append(
+        element('td', 'path', srv.server),
+        element('td', 'num', srv.schema_tools ? number(srv.schema_tools) : '—'),
+        element('td', 'num', srv.schema_tokens_estimate ? '≈' + number(srv.schema_tokens_estimate) : '—'),
+        element('td', 'num', number(srv.calls)),
+        element('td', 'num', number(srv.failures)),
+        tdState,
+      );
+      rows.append(tr);
+    }
+    if (!rows.childElementCount) emptyRow(rows, 6, '当前会话暂无工具或 MCP schema 记录');
+  }
+
+  function renderReasoning() {
+    const card = $('reasoningCard'), rs = report.reasoning;
+    if (!card || !rs || (!rs.measured && !(rs.turns && rs.turns.length))) {
+      if (card) card.hidden = true;
+      return;
+    }
+    card.hidden = false;
+    $('reasoningBadge').textContent = rs.measured ? '推理占比 ' + (rs.reasoning_ratio * 100).toFixed(1) + '%' : '暂无推理计量';
+    const metaParts = [];
+    if (rs.efforts?.length) metaParts.push('Effort: ' + rs.efforts.join(' / '));
+    if (rs.heavy_turns_count) metaParts.push(rs.heavy_turns_count + ' 轮重度思考（≥70%）');
+    $('reasoningMeta').textContent = metaParts.join(' · ');
+    const rows = $('reasoningRows');
+    rows.replaceChildren();
+    for (const t of (rs.turns || []).slice(0, 30)) {
+      const tr = element('tr');
+      const ratioTxt = t.reasoning_ratio != null ? (t.reasoning_ratio * 100).toFixed(1) + '%' : '—';
+      const ratioCell = element('td', 'num', ratioTxt);
+      if (t.heavy_reasoning) {
+        const tag = element('span', 'health-sev', '高占比');
+        tag.dataset.severity = 'medium';
+        ratioCell.append(' ', tag);
+      }
+      tr.append(
+        element('td', 'path', '第 ' + t.index + ' 轮'),
+        element('td', 'path', [t.model || '—', t.effort].filter(Boolean).join(' · ')),
+        element('td', 'num', number(t.output_tokens)),
+        element('td', 'num', number(t.reasoning_tokens)),
+        ratioCell,
+        element('td', 'num', t.reasoning_ms != null ? measuredTime(t.reasoning_ms) : '—'),
+      );
+      rows.append(tr);
+    }
+    if (!rows.childElementCount) emptyRow(rows, 6, '当前会话暂无按轮推理计量');
   }
 
   function renderFileInspector() {

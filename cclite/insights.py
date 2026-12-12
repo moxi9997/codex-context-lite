@@ -1,22 +1,25 @@
 """Read-only metrics across distinct local chats, without loading message bodies."""
 import copy
 import hashlib
+import json
+import re
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 
 from . import __version__
 from .activity import command_info, command_programs, tool_outcome
 from .burn import compute_burn_rate, session_ref_cost
+from .coldstart import extract_schema_servers, tool_server_name
 from .comparison import CommandEvidence, add_task_metrics, task_metrics
-from .config import get_config_path, load_config
+from .config import estimate_cache_savings_usd, estimate_cost_usd, get_config_path, load_config
 from .live import fingerprint
 from .notes import get_notes_path, load_notes_store
-from .parser import Analyzer, ROLLOUT_DECODER, TOKEN_KEYS, locate_events, timestamp, usage
+from .parser import Analyzer, ROLLOUT_DECODER, TOKEN_KEYS, locate_events, readable, timestamp, usage
 from .speed import speed_totals
 
 
 METRIC_EVENTS = (b'"session_meta"', b'"token_count"', b'"token_usage_record"', b'"task_started"', b'"task_complete"', b'"turn_aborted"', b'"turn_context"', b'"compacted"',
-                 b'"function_call"', b'"custom_tool_call"', b'"AgentMessage"', b'"CommandExecution"')
+                 b'"function_call"', b'"custom_tool_call"', b'"additional_tools"', b'<skills_instructions>', b'"AgentMessage"', b'"CommandExecution"')
 
 
 class SegmentTail:
@@ -145,6 +148,9 @@ class ChatMetrics:
         self.task = task_metrics()
         self.compactions = 0
         self.model = None
+        self.schema_servers = {}
+        self.skill_injections = 0
+        self.skills_read = Counter()
         self.meter = Analyzer(path)
         self.latest_compaction = None
         self.result = None
@@ -155,6 +161,13 @@ class ChatMetrics:
         if kind == "session_meta":
             if isinstance(payload.get("cwd"), str):
                 self.commands.root = payload["cwd"]
+            return
+        if kind == "response_item" and subtype == "additional_tools":
+            self.schema_servers = extract_schema_servers(payload.get("tools", []))
+            return
+        if kind == "response_item" and subtype == "message" and payload.get("role") in ("developer", "user", "system"):
+            if "<skills_instructions>" in readable(payload.get("content")):
+                self.skill_injections += 1
             return
         if kind in ("turn_context", "token_usage_record", "compacted") or (
                 kind == "event_msg" and subtype in ("task_started", "task_complete", "turn_aborted", "token_count", "item_completed")):
@@ -220,6 +233,13 @@ class ChatMetrics:
                 add_program(self.programs, name, 1, int(status == "failed"), line)
                 if day is not None:
                     add_program(day["programs"], name, 1, int(status == "failed"), line)
+            for part in (item.get("parsed_cmd") if isinstance(item.get("parsed_cmd"), list) else ()):
+                if isinstance(part, dict) and isinstance(part.get("path"), str):
+                    norm = part["path"].replace("\\", "/")
+                    if norm.lower().endswith("/skill.md") or norm.lower() == "skill.md":
+                        segs = [s for s in norm.split("/") if s]
+                        sname = segs[-2] if len(segs) >= 2 else "skill"
+                        self.skills_read[sname] += 1
         elif kind == "turn_context":
             turn = payload.get("turn_id")
             if isinstance(turn, str):
@@ -243,6 +263,11 @@ class ChatMetrics:
             self.tools[name] += 1
             if day is not None:
                 day["tools"][name] += 1
+            args_raw = payload.get("arguments")
+            args_str = args_raw if isinstance(args_raw, str) else json.dumps(args_raw, ensure_ascii=False) if isinstance(args_raw, dict) else ""
+            if "skill.md" in args_str.lower():
+                for match in re.finditer(r'([\w.-]+)[/\\]+SKILL\.md\b', args_str, re.I):
+                    self.skills_read[match.group(1)] += 1
         else:
             self.totals = measured
             if self.baseline is None:
@@ -359,6 +384,7 @@ class ChatMetrics:
                             and totals[key] >= baseline[key] else None) for key in TOKEN_KEYS}
         return {"phase_points": sorted(points, key=lambda r: r[0]), "totals": totals, "daily": daily, "turns": len(self.turns), "tools": self.tools, "programs": self.programs, "compactions": self.compactions,
                 "model": self.model, "model_usage": models, "task": task, "partial": self.inherited, "peak_occupancy": peak, "latest_compaction": compaction_anchor(self.latest_compaction),
+                "schema_servers": dict(self.schema_servers), "skill_injections": self.skill_injections, "skills_read": dict(self.skills_read),
                 "input_readings": input_readings, "known_windows": known_windows}
 
     def refresh(self, state):
@@ -412,11 +438,59 @@ def scope_metrics(rows):
         totals[key] = sum(values) if values else None
     calls, tool_sessions = Counter(), Counter()
     models = {}
+    mcp_acc = defaultdict(lambda: {"sessions": 0, "active_sessions": 0, "unused_sessions": 0, "calls": 0, "schema_tokens_sum": 0, "schema_sessions": 0})
+    skill_inj_sessions = 0
+    skill_inj_total = 0
+    skills_read_calls, skills_read_sessions = Counter(), Counter()
     for row in rows:
         calls.update(row["tool_counts"])
         tool_sessions.update(row["tool_counts"].keys())
         for subtotal in row["model_usage"]:
             merge_model(models, subtotal["model"], subtotal)
+        srv_calls = Counter()
+        for tname, cnt in row["tool_counts"].items():
+            srv = tool_server_name(tname)
+            if srv != "builtin":
+                srv_calls[srv] += cnt
+        schemas = row.get("schema_servers") or {}
+        for srv in (set(schemas) | set(srv_calls)) - {"builtin"}:
+            st = mcp_acc[srv]
+            st["sessions"] += 1
+            c = srv_calls.get(srv, 0)
+            st["calls"] += c
+            if c > 0:
+                st["active_sessions"] += 1
+            elif schemas.get(srv, {}).get("schema_tools", 0) > 0:
+                st["unused_sessions"] += 1
+            if srv in schemas:
+                st["schema_tokens_sum"] += schemas[srv].get("schema_tokens_estimate", 0)
+                st["schema_sessions"] += 1
+        inj = row.get("skill_injections") or 0
+        if inj:
+            skill_inj_sessions += 1
+            skill_inj_total += inj
+        for sname, cnt in (row.get("skills_read") or {}).items():
+            skills_read_calls[sname] += cnt
+            skills_read_sessions[sname] += 1
+    mcp_ranking = [
+        {
+            "server": srv,
+            "sessions": st["sessions"],
+            "active_sessions": st["active_sessions"],
+            "unused_sessions": st["unused_sessions"],
+            "calls": st["calls"],
+            "avg_schema_tokens_estimate": round(st["schema_tokens_sum"] / st["schema_sessions"]) if st["schema_sessions"] else 0,
+            "total_schema_tokens_estimate": st["schema_tokens_sum"],
+        }
+        for srv, st in mcp_acc.items()
+    ]
+    mcp_ranking.sort(key=lambda x: (-x["total_schema_tokens_estimate"], -x["calls"], x["server"]))
+    skills_summary = {
+        "injected_sessions": skill_inj_sessions,
+        "total_injections": skill_inj_total,
+        "skills_read": [{"name": name, "reads": cnt, "sessions": skills_read_sessions[name]}
+                        for name, cnt in sorted(skills_read_calls.items(), key=lambda it: (-it[1], it[0]))],
+    }
     ranking = [{"name": name, "calls": count, "sessions": tool_sessions[name]}
                for name, count in sorted(calls.items(), key=lambda item: (-item[1], item[0]))]
     pairs = [row["cache_usage"] for row in rows if row["cache_usage"] is not None]
@@ -433,6 +507,7 @@ def scope_metrics(rows):
             "cache_hit_rate": paired_cached / paired_input if paired_input else None,
             "uncached_input_tokens": paired_input - paired_cached if pairs else None, "composition": composition,
             "tools": [(r["name"], r["calls"]) for r in ranking[:12]], "tool_ranking": ranking,
+            "mcp_ranking": mcp_ranking, "skills_summary": skills_summary,
             "model_usage": sorted(models.values(), key=lambda m: (-m["requests"], m["model"] or ""))}
 
 
@@ -579,12 +654,15 @@ class Insights:
         weeks = comparison_weeks(end)
         project_comparisons = defaultdict(list)
         cfg = load_config()
+        ignored_ws = cfg.get("ignore_workspaces") or ()
         notes_map = load_notes_store()["sessions"]
         total_ref_cost = 0.0
         total_cache_savings = 0.0
         cost_metered = 0
         for row, modified, metrics in sources:
             cwd = row["cwd"] if isinstance(row["cwd"], str) and row["cwd"] else None
+            if ignored_ws and cwd and any(pat in cwd.lower() for pat in ignored_ws):
+                continue
             project_sources.setdefault(cwd, row["source_id"])
             if weeks:
                 comparison = {side: week_usage(metrics["daily"], bounds) for side, bounds in weeks.items()}
@@ -616,6 +694,9 @@ class Insights:
                 input_readings=view["input_readings"], known_windows=view["known_windows"],
                 model_usage=list(view["model_usage"].values()),
                 task=view["task"],
+                schema_servers=metrics.get("schema_servers") or {},
+                skill_injections=metrics.get("skill_injections") or 0,
+                skills_read=metrics.get("skills_read") or {},
                 model=view["model"] or metrics["model"], partial=view["partial"],
             )
             econ = session_ref_cost(session, cfg)
@@ -647,17 +728,35 @@ class Insights:
             "budget_pct": round(100.0 * total_ref_cost / budget_cap, 1) if budget_cap > 0 else 0.0,
             "burn_rate": burn,
         }
+        def enrich_models(model_rows):
+            for m in model_rows:
+                uncached = m.get("uncached_input_tokens") or 0
+                inp = m.get("input_tokens") or 0
+                cached = max(0, inp - uncached) if inp >= uncached else 0
+                out_tok = m.get("output_tokens") or 0
+                if inp or out_tok or uncached:
+                    m["ref_cost_usd"] = round(estimate_cost_usd(uncached, cached, out_tok, m.get("model") or "", cfg["pricing"]), 4)
+                    m["cache_savings_usd"] = round(estimate_cache_savings_usd(cached, m.get("model") or "", cfg["pricing"]), 4)
+            return model_rows
+
         daily = defaultdict(Counter)
         projects = []
         for cwd, series in project_days.items():
             for day, counts in series.items():
                 daily[day].update(counts)
-            projects.append({"cwd": cwd, "project_source_id": project_sources[cwd], **scope_metrics(project_sessions[cwd]),
+            scoped = scope_metrics(project_sessions[cwd])
+            enrich_models(scoped["model_usage"])
+            proj_cost = round(sum(s.get("ref_cost_usd") or 0.0 for s in project_sessions[cwd]), 4)
+            proj_save = round(sum(s.get("cache_savings_usd") or 0.0 for s in project_sessions[cwd]), 4)
+            projects.append({"cwd": cwd, "project_source_id": project_sources[cwd], **scoped,
+                             "ref_cost_usd": proj_cost, "cache_savings_usd": proj_save,
                              "comparison": compare_periods(weeks, project_comparisons[cwd]),
                              "daily": daily_series(series, sorted(series))})
         projects.sort(key=lambda p: (-(p["totals"]["total_tokens"] if p["totals"]["total_tokens"] is not None else -1),
                                      -p["session_count"], p["cwd"] or ""))
+        top_scope = scope_metrics(sessions)
+        enrich_models(top_scope["model_usage"])
         return {"kind": "insights", "revision": revision, "days": days, "period": period, "sessions": sessions, "projects": projects,
                 "comparison": compare_periods(weeks, [chat for group in project_comparisons.values() for chat in group]),
                 "economy": economy,
-                **scope_metrics(sessions), "unreadable": failures, "daily": daily_series(daily, daily_dates)}
+                **top_scope, "unreadable": failures, "daily": daily_series(daily, daily_dates)}

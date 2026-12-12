@@ -968,3 +968,8 @@ button.panel-version.has-update { color: #16a34a; border-color: #16a34a88; }
   .browser#browserSplit { grid-template-columns: 1fr; }
   .browser-splitter { display: none; }
 }
+.coldstart-card > summary, .reasoning-card > summary { list-style: none; cursor: pointer; }
+.coldstart-card > summary::-webkit-details-marker, .reasoning-card > summary::-webkit-details-marker { display: none; }
+.coldstart-card .health-summary h2::before, .reasoning-card .health-summary h2::before { content: '▸ '; color: var(--muted); }
+.coldstart-card[open] .health-summary h2::before, .reasoning-card[open] .health-summary h2::before { content: '▾ '; }
+.coldstart-prefix { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }

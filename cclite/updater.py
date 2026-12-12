@@ -23,6 +23,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from pathlib import Path
 
 from . import __version__
@@ -218,6 +219,10 @@ def _parse_manifest_payload(raw_bytes, *, source, fallback_rel=None):
         "notes": str(fallback_rel.get("body") or manifest.get("notes") or ""),
         "bundle_url": bundle_url,
         "bundle_sha256": bundle_sha,
+        "macos_zip_url": assert_trusted_url(manifest["macos_zip_url"]) if manifest.get("macos_zip_url") else "",
+        "macos_zip_sha256": str(manifest.get("macos_zip_sha256") or "").lower().strip(),
+        "windows_zip_url": assert_trusted_url(manifest["windows_zip_url"]) if manifest.get("windows_zip_url") else "",
+        "windows_zip_sha256": str(manifest.get("windows_zip_sha256") or "").lower().strip(),
         "html_url": str(fallback_rel.get("html_url") or manifest.get("html_url") or f"{RELEASES_PAGE}/tag/{tag}"),
     }
 
@@ -226,7 +231,11 @@ def fetch_latest_manifest(fetcher=fetch_trusted_bytes):
     try:
         raw = fetcher(LATEST_MANIFEST_URL, accept="application/json", timeout=FETCH_TIMEOUT_SEC, max_bytes=256 * 1024)
         parsed = _parse_manifest_payload(raw, source="release-manifest")
-        if parsed["bundle_url"] and parsed["bundle_sha256"]:
+        if (
+            (parsed["bundle_url"] and parsed["bundle_sha256"])
+            or (parsed["macos_zip_url"] and parsed["macos_zip_sha256"])
+            or (parsed["windows_zip_url"] and parsed["windows_zip_sha256"])
+        ):
             return parsed
     except Exception as manifest_err:
         try:
@@ -464,3 +473,100 @@ def apply_update(*, force=False, dry_run=False, plugin_root=None, fetcher=fetch_
         return {"ok": False, "updated": False, "error": f"更新失败（已自动回滚）: {exc}"}
     finally:
         _UPDATE_LOCK.release()
+
+
+def sync_codex_plugin(*, platform=None, install_dir=None, dry_run=False, fetcher=fetch_trusted_bytes, runner=None):
+    """Download the SHA-256 verified platform ZIP, extract marketplace and sync via `codex plugin add`."""
+    plat = platform or ("windows" if sys.platform == "win32" else "macos")
+    if plat not in ("macos", "windows"):
+        return {"ok": False, "error": f"不支持的平台: {plat}"}
+    target_root = Path(
+        install_dir or os.environ.get("CODEX_CONTEXT_INSTALL_DIR") or (Path.home() / ".codex-context-lite")
+    ).expanduser().resolve()
+    codex_homes = (
+        Path(os.environ.get("CODEX_HOME") or (Path.home() / ".codex")).expanduser().resolve(),
+        (Path.home() / ".codex").resolve(),
+    )
+    if any(target_root == h or h in target_root.parents for h in codex_homes):
+        return {"ok": False, "error": "安装目录不能位于 CODEX_HOME 内部"}
+
+    try:
+        remote = fetch_latest_manifest(fetcher=fetcher)
+        zip_url = remote.get(f"{plat}_zip_url") or ""
+        zip_sha = remote.get(f"{plat}_zip_sha256") or ""
+        if not zip_url or not _HEX64.match(zip_sha):
+            raise ValueError(f"Release manifest 缺少 {plat} ZIP 下载信息或 SHA-256")
+
+        zip_bytes = fetcher(zip_url, accept="application/octet-stream", timeout=30, max_bytes=MAX_BUNDLE_BYTES)
+        actual_sha = sha256_hex(zip_bytes)
+        if actual_sha != zip_sha:
+            raise ValueError(f"平台 ZIP SHA-256 校验失败（期望 {zip_sha[:12]}，实际 {actual_sha[:12]}）")
+
+        if dry_run:
+            return {
+                "ok": True, "dry_run": True, "synced": False, "platform": plat,
+                "version": remote["version"], "marketplace": str(target_root / "codex-context-lite-marketplace"),
+                "message": f"校验通过，可同步 v{remote['version']} ({plat}) 到 Codex 插件缓存。",
+            }
+
+        with tempfile.TemporaryDirectory(prefix="cclite-sync-") as tmp:
+            tmp_path = Path(tmp)
+            zip_file = tmp_path / "plugin.zip"
+            zip_file.write_bytes(zip_bytes)
+            stage = tmp_path / "stage"
+            with zipfile.ZipFile(zip_file) as zf:
+                for member in zf.namelist():
+                    norm = member.replace("\\", "/")
+                    if norm.startswith("/") or ".." in norm.split("/"):
+                        raise ValueError(f"压缩包包含非法路径: {member}")
+                zf.extractall(stage)
+            src_market = stage / "codex-context-lite-marketplace"
+            if not src_market.is_dir():
+                raise ValueError("压缩包缺少 codex-context-lite-marketplace 目录")
+            target_root.mkdir(parents=True, exist_ok=True)
+            dst_market = target_root / "codex-context-lite-marketplace"
+            backup = target_root / f".marketplace-backup-{int(time.time() * 1000)}"
+            if dst_market.exists():
+                shutil.move(str(dst_market), str(backup))
+            try:
+                shutil.move(str(src_market), str(dst_market))
+            except OSError:
+                if backup.exists() and not dst_market.exists():
+                    shutil.move(str(backup), str(dst_market))
+                raise
+            finally:
+                if backup.exists():
+                    shutil.rmtree(backup, ignore_errors=True)
+
+        codex_bin = shutil.which("codex")
+        exec_fn = runner or subprocess.run
+        codex_synced = False
+        if codex_bin or runner:
+            cmd_bin = codex_bin or "codex"
+            def _cmd(args):
+                if sys.platform == "win32" and Path(cmd_bin).suffix.lower() in (".cmd", ".bat"):
+                    return ["cmd", "/c", cmd_bin, *args]
+                return [cmd_bin, *args]
+            exec_fn(_cmd(["plugin", "marketplace", "add", str(dst_market)]), capture_output=True, timeout=30, check=False)
+            res_add = exec_fn(_cmd(["plugin", "add", "codex-context-lite@codex-context-lite-local"]), capture_output=True, timeout=30, check=False)
+            if getattr(res_add, "returncode", 1) != 0:
+                stderr = getattr(res_add, "stderr", b"")
+                detail = stderr.decode("utf-8", errors="replace").strip() if isinstance(stderr, bytes) else str(stderr)
+                raise RuntimeError(f"codex plugin add 失败: {detail or '非零退出码'}")
+            codex_synced = True
+
+        return {
+            "ok": True,
+            "synced": codex_synced,
+            "platform": plat,
+            "version": remote["version"],
+            "marketplace": str(dst_market),
+            "needs_restart": True,
+            "message": (
+                f"已校验并同步 v{remote['version']} 至 Codex 插件缓存，请重启 Codex 生效。"
+                if codex_synced
+                else f"已校验并解压 v{remote['version']} 到 {dst_market}；未检测到 codex CLI，请手动执行 codex plugin add。"
+            ),
+        }
+    except Exception as exc:
+        return {"ok": False, "synced": False, "error": f"同步 Codex 插件失败: {exc}"}

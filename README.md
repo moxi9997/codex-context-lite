@@ -1,8 +1,14 @@
 # codex-context-lite
 
-**简体中文** · [English](./README_EN.md) · [插件说明](./PLUGIN.md) · [在线合成 Demo](./docs/demo/index.html)
+**简体中文** · [English](./README_EN.md) · [插件说明](./PLUGIN.md) · [在线交互 Demo](https://moxi9997.github.io/codex-context-lite/)
 
 本地、只读、离线的 Codex rollout JSONL 分析工具。Python **3.9+**，仅标准库；支持 macOS 与 Windows。读取日志后输出终端报告、UTF-8 JSON、Markdown 或一个可离线双击打开的 HTML。
+
+### 界面预览（v1.0.0 合成数据）
+
+| 单会话工作台（体检 / 冷启动税 / 驻留 / 文件检查器） | 跨会话大盘（参考费用 / 燃尽率 / 两周对比 / 批注） |
+| :---: | :---: |
+| ![Session Workbench](docs/images/session-preview.png) | ![Global Insights](docs/images/insights-preview.png) |
 
 克隆仓库后可用合成会话生成第一份离线报告。macOS 运行 `python3 codex_context_lite.py --session tests/fixtures/compaction.jsonl --html report.html --open`，Windows 将 `python3` 换成 `py -3`。文中 `reports/` 链接指向运行验收时在本机生成的文件。
 
@@ -51,6 +57,17 @@
 | 3 · 已实现 | 脱敏诊断片段和精确定位 | 从时间线或浏览器导出选点、对照读数和选定范围。独立 HTML 按原请求编号定位。[真实片段](reports/0.6.6/context-snippet-R1732.html) · [Perfetto 定位设计](https://perfetto.dev/docs/visualization/deep-linking-to-perfetto-ui) |
 | 4 · 已实现 | 目标窗口容量试算 | 用实测输入回放指定容量，可定位首次超窗和最大超出量。 |
 | 5 · 已实现 | 同任务跨会话对照 | 手动选择两个会话，核对测试命令的结果、耗时、未缓存输入、速度和重试。[AGY 会话对比](https://github.com/moxi9997/agy-context/blob/main/README.md) |
+
+### 1.0.0 的 Codex 深度洞察与工程闭环
+
+- **概览 → 冷启动税与 MCP 归因（[coldstart.py](cclite/coldstart.py)）**：拆解首请求 R1 的固定前缀构成（`system / tools / inject / skill`，标明 `≈ estimate`），并按 `mcp__<server>__<tool>` 聚合每个 MCP Server 的 schema 工具数、估算 Token、实测调用次数与失败次数，直接标出「已加载但未调用」的重型 MCP Server 供精简。
+- **概览 → 推理占比与思考深度**：基于官方 `reasoning_output_tokens` 与 `turn_context.effort`，汇总全会话与每轮的推理占比（`reasoning / output`）及推理耗时，自动标出思考占比 ≥70% 的重度轮次。
+- **沙箱 / 审批摩擦度分析 + 省钱与提速建议清单**：自动识别中止轮次、被中断调用、沙箱/权限拒绝与 ≥30s 长时间等待（`friction`），并在「会话体检」与 `doctor` CLI 中生成按证据排序的可执行优化建议（`recommendations`，涵盖未用 MCP 精简、高驻留输出、重推理档位调整、沙箱审批策略与重复读文件）。
+- **会话汇总 → 跨会话 `MCP & Skills` 排行榜**：跨所有普通聊天聚合每个 MCP Server 的调用次数、失败率、出现会话数与估算 Schema 大小，并统计 `<skills_instructions>` 注入次数与 `SKILL.md` 读取排行。
+- **离线 HTML 自动内嵌子代理编队**：使用 `--html` 导出单会话离线报告时，若同会话存在子代理 rollout，自动内嵌完整编队树与合计计量。
+- **Agent 质量门禁子命令（`codex-context-lite check`）& 一键同步 Codex 插件缓存（`update --sync-codex`）**：`check` 支持 `--max-occupancy`、`--min-cache`、`--max-failures`、`--min-health`、`--max-reasoning-ratio`（支持 `--json`），不达标返回退出码 `2`；`update --sync-codex` 下载 SHA-256 校验后的平台插件包并自动执行 `codex plugin marketplace add` / `codex plugin add` 同步更新 Codex 插件缓存。
+- **动态双语 i18n + `ignore_workspaces` 过滤 + 项目参考费用**：双语词典通过轻量 `MutationObserver` 同步覆盖动态表头、状态条与诊断标签；`~/.codex-context-lite.json` 中的 `ignore_workspaces` 正式生效，项目排行同步展示估算参考费用与缓存省钱。
+- **GitHub Pages 在线 Demo & CI 升级**：新增 `.github/workflows/pages.yml` 自动部署合成交互 Demo，全套 CI/Release 升级至原生 Node 24 兼容的 `actions/checkout@v7` 与 `actions/setup-python@v7`。
 
 ### 0.9.0 的全量能力对齐（双语、费用燃尽率、批注、瀑布流与文件检查器）
 

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="light" data-version="0.9.0" data-entrypoint="">
+<html lang="zh-CN" data-theme="light" data-version="1.0.0" data-entrypoint="">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -976,6 +976,11 @@ button.panel-version.has-update { color: #16a34a; border-color: #16a34a88; }
   .browser#browserSplit { grid-template-columns: 1fr; }
   .browser-splitter { display: none; }
 }
+.coldstart-card > summary, .reasoning-card > summary { list-style: none; cursor: pointer; }
+.coldstart-card > summary::-webkit-details-marker, .reasoning-card > summary::-webkit-details-marker { display: none; }
+.coldstart-card .health-summary h2::before, .reasoning-card .health-summary h2::before { content: '▸ '; color: var(--muted); }
+.coldstart-card[open] .health-summary h2::before, .reasoning-card[open] .health-summary h2::before { content: '▾ '; }
+.coldstart-prefix { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 
 </style>
 </head>
@@ -1179,6 +1184,7 @@ button.panel-version.has-update { color: #16a34a; border-color: #16a34a88; }
           <button type="button" data-mode="projects" aria-pressed="false">项目排行</button>
           <button type="button" data-mode="tools" aria-pressed="false">工具排行</button>
           <button type="button" data-mode="models" aria-pressed="false">模型用量</button>
+          <button type="button" data-mode="mcp" aria-pressed="false">MCP & Skills</button>
           <button type="button" data-mode="activity" id="lookupMode" aria-pressed="false" hidden>日志搜索</button>
         </div>
         <div class="toolbar insights-session-controls">
@@ -1303,6 +1309,10 @@ button.panel-version.has-update { color: #16a34a; border-color: #16a34a88; }
       <div class="body">
         <div class="health-dims" id="healthDims"></div>
         <ul id="healthFindings" class="finding-list health-findings"></ul>
+        <div class="compact-rx" id="healthRecsBox" hidden>
+          <strong>省钱与提速建议</strong>
+          <ul id="healthRecs" class="finding-list"></ul>
+        </div>
         <div class="compact-rx" id="healthCompactBox">
           <div class="compact-rx-head">
             <strong>定制 /compact 建议</strong>
@@ -1326,6 +1336,39 @@ button.panel-version.has-update { color: #16a34a; border-color: #16a34a88; }
       </summary>
       <div class="body">
         <ul id="fleetMembers" class="fleet-list"></ul>
+      </div>
+    </details>
+    <details class="card coldstart-card" id="coldStartCard" hidden>
+      <summary class="head health-summary">
+        <div class="title-group">
+          <h2 id="coldStartTitle">冷启动税与 MCP 归因</h2>
+          <span class="health-badge" id="coldStartBadge">—</span>
+          <span class="meta" id="coldStartUnused"></span>
+        </div>
+        <span class="estimate-note">前缀与 schema 为 ≈ estimate · 调用为实测</span>
+      </summary>
+      <div class="body">
+        <div class="coldstart-prefix" id="coldStartPrefix"></div>
+        <div class="table-scroll"><table>
+          <thead><tr><th scope="col">来源 / MCP Server</th><th scope="col" class="num">Schema 工具数</th><th scope="col" class="num">≈ Schema Token</th><th scope="col" class="num">实测调用</th><th scope="col" class="num">失败</th><th scope="col">状态</th></tr></thead>
+          <tbody id="coldStartRows"></tbody>
+        </table></div>
+      </div>
+    </details>
+    <details class="card reasoning-card" id="reasoningCard" hidden>
+      <summary class="head health-summary">
+        <div class="title-group">
+          <h2 id="reasoningTitle">推理占比与思考深度</h2>
+          <span class="health-badge" id="reasoningBadge">—</span>
+          <span class="meta" id="reasoningMeta"></span>
+        </div>
+        <span class="meta">基于官方 reasoning_output_tokens 与 turn_context</span>
+      </summary>
+      <div class="body">
+        <div class="table-scroll"><table>
+          <thead><tr><th scope="col">轮次</th><th scope="col">模型 / Effort</th><th scope="col" class="num">输出 Token</th><th scope="col" class="num">推理 Token</th><th scope="col" class="num">推理占比</th><th scope="col" class="num">推理耗时</th></tr></thead>
+          <tbody id="reasoningRows"></tbody>
+        </table></div>
       </div>
     </details>
     <section class="card" id="findingsCard">
@@ -1679,7 +1722,7 @@ button.panel-version.has-update { color: #16a34a; border-color: #16a34a88; }
   <p class="small" id="snippetStatus" role="status"></p>
   <textarea id="snippetSource" readonly hidden aria-label="可复制的完整脱敏 HTML" rows="5"></textarea>
 </dialog>
-<script id="reportData" type="application/json">{"kind":"insights","revision":"32de9d9a2c2639c17bc21ccbb8ce3549","days":null,"period":null,"sessions":[{"source_id":"a2f1d291c6acc62281baf203","title":null,"modified":1797098069375110780,"cwd":"C:\\Users\\测试 用户\\项目","session_key":"thread-1","modified_at":"2026-12-13T01:54:29+08:00","activity_at":"2026-12-13T01:54:29+08:00","totals":{"input_tokens":180,"cached_input_tokens":80,"output_tokens":30,"reasoning_output_tokens":10,"total_tokens":210},"tool_counts":{},"programs":{},"cache_usage":{"input_tokens":180,"cached_input_tokens":80},"composition_complete":true,"turns":1,"compactions":1,"tool_calls":0,"peak_occupancy":{"model":"test-model","turn_id":"t1","response_id":"r1","input_tokens":100,"window":1000,"step":1,"line":5,"timestamp":"2026-01-01T08:00:05.125+08:00"},"latest_compaction":{"line":7,"timestamp":"2026-01-01T08:00:07.125+08:00","turn_id":"t1","response_id":"rc","group_size":1,"before":{"step":1,"model":"test-model","input_tokens":100,"window":1000},"after":{"step":3,"model":"test-model","input_tokens":80,"window":1000}},"input_readings":2,"known_windows":2,"model_usage":[{"model":"test-model","requests":2,"uncached_input_tokens":100,"output_tokens":30,"uncached_readings":2,"output_readings":2,"known_windows":2,"peak_occupancy":{"model":"test-model","turn_id":"t1","response_id":"r1","input_tokens":100,"window":1000,"step":1,"line":5,"timestamp":"2026-01-01T08:00:05.125+08:00"}}],"task":{"commands":0,"identified":0,"retries":0,"uncertain_retries":0,"ended_turns":0,"timed_turns":0,"duration_ms":0,"tests":{}},"model":"test-model","partial":false,"ref_cost_usd":0.0004,"cache_savings_usd":0.0001,"phase_points":[[2,"2026-01-01T08:00:01.125+08:00","boundary"],[5,"2026-01-01T08:00:05.125+08:00","request",60],[10,"2026-01-01T08:00:05.125+08:00","request",40]]}],"projects":[{"cwd":"C:\\Users\\测试 用户\\项目","project_source_id":"a2f1d291c6acc62281baf203","session_count":1,"totals":{"input_tokens":180,"cached_input_tokens":80,"output_tokens":30,"reasoning_output_tokens":10,"total_tokens":210},"metered":1,"partial":0,"tool_calls":0,"compactions":1,"cache_sessions":1,"cache_hit_rate":0.4444444444444444,"uncached_input_tokens":100,"composition":{"sessions":1,"cached_input_tokens":80,"uncached_input_tokens":100,"output_tokens":30},"tools":[],"tool_ranking":[],"model_usage":[{"model":"test-model","requests":2,"uncached_input_tokens":100,"output_tokens":30,"uncached_readings":2,"output_readings":2,"known_windows":2,"peak_occupancy":{"model":"test-model","turn_id":"t1","response_id":"r1","input_tokens":100,"window":1000,"step":1,"line":5,"timestamp":"2026-01-01T08:00:05.125+08:00"}}],"comparison":{"current":{"start":"2026-12-07","end":"2026-12-13","requests":0,"uncached_readings":0,"average_uncached":null,"unmetered_sessions":0,"output_speed":{"samples":0,"content_tokens":0,"duration_ms":0,"tokens_per_second":null}},"previous":{"start":"2026-11-30","end":"2026-12-06","requests":0,"uncached_readings":0,"average_uncached":null,"unmetered_sessions":0,"output_speed":{"samples":0,"content_tokens":0,"duration_ms":0,"tokens_per_second":null}},"changes":[]},"daily":[]}],"comparison":{"current":{"start":"2026-12-07","end":"2026-12-13","requests":0,"uncached_readings":0,"average_uncached":null,"unmetered_sessions":0,"output_speed":{"samples":0,"content_tokens":0,"duration_ms":0,"tokens_per_second":null}},"previous":{"start":"2026-11-30","end":"2026-12-06","requests":0,"uncached_readings":0,"average_uncached":null,"unmetered_sessions":0,"output_speed":{"samples":0,"content_tokens":0,"duration_ms":0,"tokens_per_second":null}},"changes":[]},"economy":{"note":"≈ ref cost · 按本地配置参考单价估算，非官方账单","currency":"USD","cny_rate":7.2,"cost_usd":0.0004,"cache_savings_usd":0.0001,"metered_sessions":1,"budget_key":"d30","budget_cap_usd":250.0,"budget_pct":0.0,"burn_rate":{"note":"≈ ref cost · 按本地参考单价估算，非官方账单","window_hours":5,"currency":"USD","cny_rate":7.2,"sessions_count":1,"total_tokens":210,"uncached_input_tokens":100,"cached_input_tokens":80,"output_tokens":30,"total_turns":1,"estimated_cost_usd":0.0,"estimated_cache_savings_usd":0.0,"tokens_per_min":14,"usd_per_hour":0.002,"projected_workday_usd":0.02,"daily_budget_usd":15.0,"window_budget_pct":0.0,"hours_to_budget_cap":null,"level":"ok","latest_ts":1797098069.3751106}},"session_count":1,"totals":{"input_tokens":180,"cached_input_tokens":80,"output_tokens":30,"reasoning_output_tokens":10,"total_tokens":210},"metered":1,"partial":0,"tool_calls":0,"compactions":1,"cache_sessions":1,"cache_hit_rate":0.4444444444444444,"uncached_input_tokens":100,"composition":{"sessions":1,"cached_input_tokens":80,"uncached_input_tokens":100,"output_tokens":30},"tools":[],"tool_ranking":[],"model_usage":[{"model":"test-model","requests":2,"uncached_input_tokens":100,"output_tokens":30,"uncached_readings":2,"output_readings":2,"known_windows":2,"peak_occupancy":{"model":"test-model","turn_id":"t1","response_id":"r1","input_tokens":100,"window":1000,"step":1,"line":5,"timestamp":"2026-01-01T08:00:05.125+08:00"}}],"unreadable":0,"daily":[{"day":"2026-10-19","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-10-20","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-10-21","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-10-22","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-10-23","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-10-24","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-10-25","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-10-26","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-10-27","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-10-28","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-10-29","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-10-30","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-10-31","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-01","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-02","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-03","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-04","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-05","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-06","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-07","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-08","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-09","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-10","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-11","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-12","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-13","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-14","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-15","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-16","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-17","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-18","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-19","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-20","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-21","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-22","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-23","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-24","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-25","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-26","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-27","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-28","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-29","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-30","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-12-01","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-12-02","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-12-03","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-12-04","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-12-05","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-12-06","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-12-07","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-12-08","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-12-09","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-12-10","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-12-11","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-12-12","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-12-13","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null}]}</script>
+<script id="reportData" type="application/json">{"kind":"insights","revision":"d4eafe6102652f3caabaf31ff20950f3","days":null,"period":null,"sessions":[{"source_id":"a2f1d291c6acc62281baf203","title":null,"modified":1797100324809282249,"cwd":"C:\\Users\\测试 用户\\项目","session_key":"thread-1","modified_at":"2026-12-13T02:32:04+08:00","activity_at":"2026-12-13T02:32:04+08:00","totals":{"input_tokens":180,"cached_input_tokens":80,"output_tokens":30,"reasoning_output_tokens":10,"total_tokens":210},"tool_counts":{},"programs":{},"cache_usage":{"input_tokens":180,"cached_input_tokens":80},"composition_complete":true,"turns":1,"compactions":1,"tool_calls":0,"peak_occupancy":{"model":"test-model","turn_id":"t1","response_id":"r1","input_tokens":100,"window":1000,"step":1,"line":5,"timestamp":"2026-01-01T08:00:05.125+08:00"},"latest_compaction":{"line":7,"timestamp":"2026-01-01T08:00:07.125+08:00","turn_id":"t1","response_id":"rc","group_size":1,"before":{"step":1,"model":"test-model","input_tokens":100,"window":1000},"after":{"step":3,"model":"test-model","input_tokens":80,"window":1000}},"input_readings":2,"known_windows":2,"model_usage":[{"model":"test-model","requests":2,"uncached_input_tokens":100,"output_tokens":30,"uncached_readings":2,"output_readings":2,"known_windows":2,"peak_occupancy":{"model":"test-model","turn_id":"t1","response_id":"r1","input_tokens":100,"window":1000,"step":1,"line":5,"timestamp":"2026-01-01T08:00:05.125+08:00"}}],"task":{"commands":0,"identified":0,"retries":0,"uncertain_retries":0,"ended_turns":0,"timed_turns":0,"duration_ms":0,"tests":{}},"schema_servers":{},"skill_injections":0,"skills_read":{},"model":"test-model","partial":false,"ref_cost_usd":0.0004,"cache_savings_usd":0.0001,"phase_points":[[2,"2026-01-01T08:00:01.125+08:00","boundary"],[5,"2026-01-01T08:00:05.125+08:00","request",60],[10,"2026-01-01T08:00:05.125+08:00","request",40]]}],"projects":[{"cwd":"C:\\Users\\测试 用户\\项目","project_source_id":"a2f1d291c6acc62281baf203","session_count":1,"totals":{"input_tokens":180,"cached_input_tokens":80,"output_tokens":30,"reasoning_output_tokens":10,"total_tokens":210},"metered":1,"partial":0,"tool_calls":0,"compactions":1,"cache_sessions":1,"cache_hit_rate":0.4444444444444444,"uncached_input_tokens":100,"composition":{"sessions":1,"cached_input_tokens":80,"uncached_input_tokens":100,"output_tokens":30},"tools":[],"tool_ranking":[],"mcp_ranking":[],"skills_summary":{"injected_sessions":0,"total_injections":0,"skills_read":[]},"model_usage":[{"model":"test-model","requests":2,"uncached_input_tokens":100,"output_tokens":30,"uncached_readings":2,"output_readings":2,"known_windows":2,"peak_occupancy":{"model":"test-model","turn_id":"t1","response_id":"r1","input_tokens":100,"window":1000,"step":1,"line":5,"timestamp":"2026-01-01T08:00:05.125+08:00"},"ref_cost_usd":0.0004,"cache_savings_usd":0.0}],"ref_cost_usd":0.0004,"cache_savings_usd":0.0001,"comparison":{"current":{"start":"2026-12-07","end":"2026-12-13","requests":0,"uncached_readings":0,"average_uncached":null,"unmetered_sessions":0,"output_speed":{"samples":0,"content_tokens":0,"duration_ms":0,"tokens_per_second":null}},"previous":{"start":"2026-11-30","end":"2026-12-06","requests":0,"uncached_readings":0,"average_uncached":null,"unmetered_sessions":0,"output_speed":{"samples":0,"content_tokens":0,"duration_ms":0,"tokens_per_second":null}},"changes":[]},"daily":[]}],"comparison":{"current":{"start":"2026-12-07","end":"2026-12-13","requests":0,"uncached_readings":0,"average_uncached":null,"unmetered_sessions":0,"output_speed":{"samples":0,"content_tokens":0,"duration_ms":0,"tokens_per_second":null}},"previous":{"start":"2026-11-30","end":"2026-12-06","requests":0,"uncached_readings":0,"average_uncached":null,"unmetered_sessions":0,"output_speed":{"samples":0,"content_tokens":0,"duration_ms":0,"tokens_per_second":null}},"changes":[]},"economy":{"note":"≈ ref cost · 按本地配置参考单价估算，非官方账单","currency":"USD","cny_rate":7.2,"cost_usd":0.0004,"cache_savings_usd":0.0001,"metered_sessions":1,"budget_key":"d30","budget_cap_usd":250.0,"budget_pct":0.0,"burn_rate":{"note":"≈ ref cost · 按本地参考单价估算，非官方账单","window_hours":5,"currency":"USD","cny_rate":7.2,"sessions_count":1,"total_tokens":210,"uncached_input_tokens":100,"cached_input_tokens":80,"output_tokens":30,"total_turns":1,"estimated_cost_usd":0.0,"estimated_cache_savings_usd":0.0,"tokens_per_min":14,"usd_per_hour":0.002,"projected_workday_usd":0.02,"daily_budget_usd":15.0,"window_budget_pct":0.0,"hours_to_budget_cap":null,"level":"ok","latest_ts":1797100324.8092823}},"session_count":1,"totals":{"input_tokens":180,"cached_input_tokens":80,"output_tokens":30,"reasoning_output_tokens":10,"total_tokens":210},"metered":1,"partial":0,"tool_calls":0,"compactions":1,"cache_sessions":1,"cache_hit_rate":0.4444444444444444,"uncached_input_tokens":100,"composition":{"sessions":1,"cached_input_tokens":80,"uncached_input_tokens":100,"output_tokens":30},"tools":[],"tool_ranking":[],"mcp_ranking":[],"skills_summary":{"injected_sessions":0,"total_injections":0,"skills_read":[]},"model_usage":[{"model":"test-model","requests":2,"uncached_input_tokens":100,"output_tokens":30,"uncached_readings":2,"output_readings":2,"known_windows":2,"peak_occupancy":{"model":"test-model","turn_id":"t1","response_id":"r1","input_tokens":100,"window":1000,"step":1,"line":5,"timestamp":"2026-01-01T08:00:05.125+08:00"},"ref_cost_usd":0.0004,"cache_savings_usd":0.0}],"unreadable":0,"daily":[{"day":"2026-10-19","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-10-20","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-10-21","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-10-22","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-10-23","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-10-24","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-10-25","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-10-26","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-10-27","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-10-28","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-10-29","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-10-30","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-10-31","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-01","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-02","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-03","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-04","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-05","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-06","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-07","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-08","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-09","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-10","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-11","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-12","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-13","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-14","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-15","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-16","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-17","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-18","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-19","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-20","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-21","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-22","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-23","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-24","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-25","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-26","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-27","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-28","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-29","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-11-30","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-12-01","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-12-02","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-12-03","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-12-04","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-12-05","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-12-06","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-12-07","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-12-08","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-12-09","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-12-10","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-12-11","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-12-12","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null},{"day":"2026-12-13","tokens":0,"metered":false,"cached_input_tokens":null,"uncached_input_tokens":null,"output_tokens":null}]}</script>
 <script>
 function formatOutputSpeed(reading) {
   return Number.isFinite(reading?.tokens_per_second) ? reading.tokens_per_second.toFixed(1) + ' tok/s' : '—';
@@ -2463,6 +2506,14 @@ function createPhaseComparison(element, updateChoices, number) {
       const nameCell = element('span', 'insights-rank-name');
       nameCell.append(element('strong', 'insights-ellipsis', name));
       if (projects && row.cwd && row.cwd !== name) nameCell.append(element('span', 'meta insights-ellipsis', row.cwd));
+      if (projects && row.ref_cost_usd > 0) {
+        const econ = rootReport?.economy || {};
+        const cur = displayCurrency || econ.currency || 'USD';
+        const rate = cur === 'CNY' ? (econ.cny_rate || 7.2) : 1;
+        const sym = cur === 'CNY' ? '¥' : '$';
+        nameCell.append(element('span', 'meta', '≈ ' + sym + (row.ref_cost_usd * rate).toFixed(2) +
+          (row.cache_savings_usd > 0 ? ' · 省 ' + sym + (row.cache_savings_usd * rate).toFixed(2) : '')));
+      }
       const measure = element('span', 'insights-rank-value', projects ? displayTokens(value) : number(value));
       const rail = element('span', 'insights-rank-rail');
       const fill = element('i');
@@ -2558,7 +2609,7 @@ function createPhaseComparison(element, updateChoices, number) {
     byId('lookupPane').hidden = !lookup;
     byId('insightsSessions').hidden = lookup;
     search.placeholder = {sessions:'搜索标题、项目、模型或标签', projects:'搜索项目目录', tools:'搜索工具名称', models:'搜索模型',
-      activity:'搜索命令、文件、报错或用户提问'}[listMode];
+      mcp:'搜索 MCP Server 或 Skill 名称', activity:'搜索命令、文件、报错或用户提问'}[listMode];
     search.setAttribute('aria-label', search.placeholder);
     byId('insightsSort').hidden = !sessions;
     byId('insightsStarFilter').hidden = !sessions;
@@ -2574,8 +2625,46 @@ function createPhaseComparison(element, updateChoices, number) {
       byId('insightsSessionColumns').hidden = true;
       byId('insightsToolFilter').hidden = true;
       if (listMode === 'models') renderModels();
+      else if (listMode === 'mcp') renderMcpSkills();
       else renderRanking();
     }
+  }
+
+  function renderMcpSkills() {
+    const list = byId('insightsSessions'), columns = byId('insightsRankColumns');
+    const query = search.value.trim().toLocaleLowerCase();
+    columns.replaceChildren(...['MCP Server / Skill', '涉及会话', '≈ Schema / 调用'].map(label => element('span', '', label)));
+    list.replaceChildren();
+    const mcps = (report.mcp_ranking || []).filter(m => !query || m.server.toLocaleLowerCase().includes(query));
+    const skills = report.skills_summary || {injected_sessions: 0, total_injections: 0, skills_read: []};
+    for (const m of mcps) {
+      const row = element('div', 'insights-rank-row');
+      const nameCell = element('span', 'insights-rank-name');
+      nameCell.append(element('strong', 'insights-ellipsis', m.server));
+      const sub = m.unused_sessions
+        ? '已加载但未调用：' + m.unused_sessions + ' / ' + m.sessions + ' 会话'
+        : '活跃 ' + m.active_sessions + ' / ' + m.sessions + ' 会话';
+      nameCell.append(element('span', 'meta', sub));
+      const metric = element('span', 'insights-rank-value',
+        (m.avg_schema_tokens_estimate ? '≈' + number(m.avg_schema_tokens_estimate) + ' tok/会话 · ' : '') + number(m.calls) + ' 次调用');
+      row.append(nameCell, element('span', 'meta', number(m.sessions)), metric);
+      list.append(row);
+    }
+    const readSkills = (skills.skills_read || []).filter(s => !query || s.name.toLocaleLowerCase().includes(query));
+    if (skills.injected_sessions || readSkills.length) {
+      const head = element('div', 'body meta', 'Skills 统计 · ' + number(skills.injected_sessions) + ' 个会话含显式技能目录注入（共 ' + number(skills.total_injections) + ' 次）');
+      list.append(head);
+      for (const s of readSkills) {
+        const row = element('div', 'insights-rank-row');
+        const nameCell = element('span', 'insights-rank-name');
+        nameCell.append(element('strong', 'insights-ellipsis', 'Skill: ' + s.name));
+        row.append(nameCell, element('span', 'meta', number(s.sessions)), element('span', 'insights-rank-value', number(s.reads) + ' 次读取'));
+        list.append(row);
+      }
+    }
+    if (!list.childElementCount) list.append(element('p', 'body muted', '所选范围暂无 MCP Server 或显式 Skills 统计记录'));
+    columns.hidden = !mcps.length && !readSkills.length;
+    setPaging(0, '项');
   }
 
   function switchList(mode) {
@@ -2872,6 +2961,7 @@ function createPhaseComparison(element, updateChoices, number) {
     const cur = displayCurrency || rootReport?.economy?.currency || 'USD';
     displayCurrency = cur === 'CNY' ? 'USD' : 'CNY';
     renderEconomy();
+    if (listMode === 'projects' || listMode === 'models') renderList();
   });
   byId('taskCopyMd')?.addEventListener('click', async () => {
     if (!lastAbMd) return;
@@ -2945,6 +3035,8 @@ function createPhaseComparison(element, updateChoices, number) {
   const sections = [
     ['会话体检','overviewTab','healthCard','诊断入口'],
     ['子代理编队','overviewTab','fleetCard','诊断入口'],
+    ['冷启动税与 MCP','overviewTab','coldStartCard','诊断入口'],
+    ['推理占比分析','overviewTab','reasoningCard','诊断入口'],
     ['文件活动检查器','overviewTab','fileInspectorCard','诊断入口'],
     ['失败与重试','activityTab','activityFilters','诊断入口'],
     ['目标窗口','timelineTab','capacity','诊断入口'],
@@ -3423,6 +3515,8 @@ function createPhaseComparison(element, updateChoices, number) {
     healthTitle: 'Session Health',
     healthCopyCompact: 'Copy /compact',
     fleetTitle: 'Subagent Fleet',
+    coldStartTitle: 'Cold-Start Tax & MCP',
+    reasoningTitle: 'Reasoning Ratio & Effort',
     residencyTitle: 'Tool Output Residency',
     browseToolHistory: 'Browse by Program / File',
     fileInspectorTitle: 'File Activity Inspector',
@@ -3468,8 +3562,24 @@ function createPhaseComparison(element, updateChoices, number) {
     '请求缓存诊断': 'Request Cache Diagnostics',
     '命令与文件历史': 'Command & File History',
     '正在等什么': 'Pending Tools',
+    '最新活动': 'Latest Activity',
+    '最近活动': 'Last Activity',
+    '静默时长': 'Idle Time',
+    '窗口占用': 'Window Usage',
+    '输出速度': 'Output Speed',
+    '本轮失败': 'Turn Fails',
+    '参考消费（估算）': 'Ref Cost (est.)',
+    '缓存命中省钱': 'Cache Savings',
+    '8h 工作日预测': '8h Workday Est.',
+    '工具': 'Tool',
+    '调用': 'Calls',
+    '输出': 'Outputs',
+    '计时': 'Timed',
+    '均值 / 秒': 'Avg / s',
+    '总计 / 秒': 'Total / s',
+    '轮次': 'Turn',
+    '状态': 'Status',
     '全部': 'All',
-    '工具': 'Tools',
     '失败': 'Failures',
     '模型': 'Model',
     '用户': 'User',
@@ -3483,9 +3593,25 @@ function createPhaseComparison(element, updateChoices, number) {
     '恢复更新': 'Resume',
     '查看慢轮次': 'Slow Turns & Waterfall',
     '数据口径、来源与诊断': 'Methodology, Sources & Diagnostics',
+    '来源 / MCP Server': 'Source / MCP Server',
+    'Schema 工具数': 'Schema Tools',
+    '实测调用': 'Measured Calls',
+    '输出 Token': 'Output Tokens',
+    '推理 Token': 'Reasoning Tokens',
+    '推理占比': 'Reasoning Ratio',
+    '推理耗时': 'Reasoning Time',
+    '省钱与提速建议': 'Optimization Playbook',
+    '定制 /compact 建议': 'Tailored /compact Prompt',
+    '涉及会话': 'Sessions',
+    '调用次数': 'Calls',
+    'Schema 估算': 'Schema Est.',
+    '平均单次': 'Avg / Call',
+    '读取次数': 'Reads',
+    '跨会话 MCP Server 开销排行': 'Cross-Session MCP Server Cost Ranking',
+    'Skill 注入与读取记录': 'Skill Injections & Reads',
   };
 
-  let lang = 'zh';
+  let lang = 'zh', applying = false, queued = false;
   function remember(node) {
     if (!Object.prototype.hasOwnProperty.call(node.dataset, 'zhText')) {
       node.dataset.zhText = node.textContent;
@@ -3493,37 +3619,42 @@ function createPhaseComparison(element, updateChoices, number) {
   }
   function apply(next) {
     lang = next === 'en' ? 'en' : 'zh';
-    document.documentElement.dataset.lang = lang;
-    document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
-    const toggle = document.getElementById('langToggle');
-    if (toggle) {
-      toggle.textContent = lang === 'en' ? '中文' : 'EN';
-      toggle.setAttribute('aria-label', lang === 'en' ? '切换为简体中文 (l)' : 'Switch to English (l)');
-    }
-    for (const [id, enText] of Object.entries(EN_BY_ID)) {
-      const node = document.getElementById(id);
-      if (!node) continue;
-      remember(node);
-      node.textContent = lang === 'en' ? enText : node.dataset.zhText;
-    }
-    const selectors = 'h1,h2,h3,summary,summary > strong,button[data-filter],button[data-mode],#showSlowTurns,#liveRefresh,#livePause';
-    for (const node of document.querySelectorAll(selectors)) {
-      if (node.id && EN_BY_ID[node.id]) continue;
-      if (node.children.length > 0 && !node.matches('button[data-mode]')) continue;
-      if (node.matches('button[data-mode]')) {
-        const first = node.firstChild;
-        if (first && first.nodeType === 3) {
-          const raw = node.dataset.zhText ?? first.textContent.trim();
-          if (!node.dataset.zhText) node.dataset.zhText = raw;
-          if (EN_EXACT[raw]) first.textContent = (lang === 'en' ? EN_EXACT[raw] : raw) + (node.children.length ? ' ' : '');
-        }
-        continue;
+    applying = true;
+    try {
+      document.documentElement.dataset.lang = lang;
+      document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+      const toggle = document.getElementById('langToggle');
+      if (toggle) {
+        toggle.textContent = lang === 'en' ? '中文' : 'EN';
+        toggle.setAttribute('aria-label', lang === 'en' ? '切换为简体中文 (l)' : 'Switch to English (l)');
       }
-      const raw = node.dataset.zhText ?? node.textContent.trim();
-      if (EN_EXACT[raw]) {
+      for (const [id, enText] of Object.entries(EN_BY_ID)) {
+        const node = document.getElementById(id);
+        if (!node) continue;
         remember(node);
-        node.textContent = lang === 'en' ? EN_EXACT[raw] : node.dataset.zhText;
+        node.textContent = lang === 'en' ? enText : node.dataset.zhText;
       }
+      const selectors = 'h1,h2,h3,th,summary,summary > strong,.compact-rx strong,button[data-filter],button[data-mode],.activity-stat span,.economy-cell span,#showSlowTurns,#liveRefresh,#livePause';
+      for (const node of document.querySelectorAll(selectors)) {
+        if (node.id && EN_BY_ID[node.id]) continue;
+        if (node.children.length > 0 && !node.matches('button[data-mode]')) continue;
+        if (node.matches('button[data-mode]')) {
+          const first = node.firstChild;
+          if (first && first.nodeType === 3) {
+            const raw = node.dataset.zhText ?? first.textContent.trim();
+            if (!node.dataset.zhText) node.dataset.zhText = raw;
+            if (EN_EXACT[raw]) first.textContent = (lang === 'en' ? EN_EXACT[raw] : raw) + (node.children.length ? ' ' : '');
+          }
+          continue;
+        }
+        const raw = node.dataset.zhText ?? node.textContent.trim();
+        if (EN_EXACT[raw]) {
+          remember(node);
+          node.textContent = lang === 'en' ? EN_EXACT[raw] : node.dataset.zhText;
+        }
+      }
+    } finally {
+      applying = false;
     }
   }
   function toggle() {
@@ -3532,6 +3663,14 @@ function createPhaseComparison(element, updateChoices, number) {
     apply(next);
   }
   document.getElementById('langToggle')?.addEventListener('click', toggle);
+  if (typeof MutationObserver === 'function') {
+    const observer = new MutationObserver(() => {
+      if (applying || lang !== 'en' || queued) return;
+      queued = true;
+      Promise.resolve().then(() => { queued = false; if (lang === 'en') apply('en'); });
+    });
+    observer.observe(document.body, {childList: true, subtree: true});
+  }
   try {
     const saved = localStorage.getItem(STORAGE);
     if (saved === 'en') apply('en');

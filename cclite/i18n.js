@@ -21,6 +21,8 @@
     healthTitle: 'Session Health',
     healthCopyCompact: 'Copy /compact',
     fleetTitle: 'Subagent Fleet',
+    coldStartTitle: 'Cold-Start Tax & MCP',
+    reasoningTitle: 'Reasoning Ratio & Effort',
     residencyTitle: 'Tool Output Residency',
     browseToolHistory: 'Browse by Program / File',
     fileInspectorTitle: 'File Activity Inspector',
@@ -66,8 +68,24 @@
     '请求缓存诊断': 'Request Cache Diagnostics',
     '命令与文件历史': 'Command & File History',
     '正在等什么': 'Pending Tools',
+    '最新活动': 'Latest Activity',
+    '最近活动': 'Last Activity',
+    '静默时长': 'Idle Time',
+    '窗口占用': 'Window Usage',
+    '输出速度': 'Output Speed',
+    '本轮失败': 'Turn Fails',
+    '参考消费（估算）': 'Ref Cost (est.)',
+    '缓存命中省钱': 'Cache Savings',
+    '8h 工作日预测': '8h Workday Est.',
+    '工具': 'Tool',
+    '调用': 'Calls',
+    '输出': 'Outputs',
+    '计时': 'Timed',
+    '均值 / 秒': 'Avg / s',
+    '总计 / 秒': 'Total / s',
+    '轮次': 'Turn',
+    '状态': 'Status',
     '全部': 'All',
-    '工具': 'Tools',
     '失败': 'Failures',
     '模型': 'Model',
     '用户': 'User',
@@ -81,9 +99,25 @@
     '恢复更新': 'Resume',
     '查看慢轮次': 'Slow Turns & Waterfall',
     '数据口径、来源与诊断': 'Methodology, Sources & Diagnostics',
+    '来源 / MCP Server': 'Source / MCP Server',
+    'Schema 工具数': 'Schema Tools',
+    '实测调用': 'Measured Calls',
+    '输出 Token': 'Output Tokens',
+    '推理 Token': 'Reasoning Tokens',
+    '推理占比': 'Reasoning Ratio',
+    '推理耗时': 'Reasoning Time',
+    '省钱与提速建议': 'Optimization Playbook',
+    '定制 /compact 建议': 'Tailored /compact Prompt',
+    '涉及会话': 'Sessions',
+    '调用次数': 'Calls',
+    'Schema 估算': 'Schema Est.',
+    '平均单次': 'Avg / Call',
+    '读取次数': 'Reads',
+    '跨会话 MCP Server 开销排行': 'Cross-Session MCP Server Cost Ranking',
+    'Skill 注入与读取记录': 'Skill Injections & Reads',
   };
 
-  let lang = 'zh';
+  let lang = 'zh', applying = false, queued = false;
   function remember(node) {
     if (!Object.prototype.hasOwnProperty.call(node.dataset, 'zhText')) {
       node.dataset.zhText = node.textContent;
@@ -91,37 +125,42 @@
   }
   function apply(next) {
     lang = next === 'en' ? 'en' : 'zh';
-    document.documentElement.dataset.lang = lang;
-    document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
-    const toggle = document.getElementById('langToggle');
-    if (toggle) {
-      toggle.textContent = lang === 'en' ? '中文' : 'EN';
-      toggle.setAttribute('aria-label', lang === 'en' ? '切换为简体中文 (l)' : 'Switch to English (l)');
-    }
-    for (const [id, enText] of Object.entries(EN_BY_ID)) {
-      const node = document.getElementById(id);
-      if (!node) continue;
-      remember(node);
-      node.textContent = lang === 'en' ? enText : node.dataset.zhText;
-    }
-    const selectors = 'h1,h2,h3,summary,summary > strong,button[data-filter],button[data-mode],#showSlowTurns,#liveRefresh,#livePause';
-    for (const node of document.querySelectorAll(selectors)) {
-      if (node.id && EN_BY_ID[node.id]) continue;
-      if (node.children.length > 0 && !node.matches('button[data-mode]')) continue;
-      if (node.matches('button[data-mode]')) {
-        const first = node.firstChild;
-        if (first && first.nodeType === 3) {
-          const raw = node.dataset.zhText ?? first.textContent.trim();
-          if (!node.dataset.zhText) node.dataset.zhText = raw;
-          if (EN_EXACT[raw]) first.textContent = (lang === 'en' ? EN_EXACT[raw] : raw) + (node.children.length ? ' ' : '');
-        }
-        continue;
+    applying = true;
+    try {
+      document.documentElement.dataset.lang = lang;
+      document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+      const toggle = document.getElementById('langToggle');
+      if (toggle) {
+        toggle.textContent = lang === 'en' ? '中文' : 'EN';
+        toggle.setAttribute('aria-label', lang === 'en' ? '切换为简体中文 (l)' : 'Switch to English (l)');
       }
-      const raw = node.dataset.zhText ?? node.textContent.trim();
-      if (EN_EXACT[raw]) {
+      for (const [id, enText] of Object.entries(EN_BY_ID)) {
+        const node = document.getElementById(id);
+        if (!node) continue;
         remember(node);
-        node.textContent = lang === 'en' ? EN_EXACT[raw] : node.dataset.zhText;
+        node.textContent = lang === 'en' ? enText : node.dataset.zhText;
       }
+      const selectors = 'h1,h2,h3,th,summary,summary > strong,.compact-rx strong,button[data-filter],button[data-mode],.activity-stat span,.economy-cell span,#showSlowTurns,#liveRefresh,#livePause';
+      for (const node of document.querySelectorAll(selectors)) {
+        if (node.id && EN_BY_ID[node.id]) continue;
+        if (node.children.length > 0 && !node.matches('button[data-mode]')) continue;
+        if (node.matches('button[data-mode]')) {
+          const first = node.firstChild;
+          if (first && first.nodeType === 3) {
+            const raw = node.dataset.zhText ?? first.textContent.trim();
+            if (!node.dataset.zhText) node.dataset.zhText = raw;
+            if (EN_EXACT[raw]) first.textContent = (lang === 'en' ? EN_EXACT[raw] : raw) + (node.children.length ? ' ' : '');
+          }
+          continue;
+        }
+        const raw = node.dataset.zhText ?? node.textContent.trim();
+        if (EN_EXACT[raw]) {
+          remember(node);
+          node.textContent = lang === 'en' ? EN_EXACT[raw] : node.dataset.zhText;
+        }
+      }
+    } finally {
+      applying = false;
     }
   }
   function toggle() {
@@ -130,6 +169,14 @@
     apply(next);
   }
   document.getElementById('langToggle')?.addEventListener('click', toggle);
+  if (typeof MutationObserver === 'function') {
+    const observer = new MutationObserver(() => {
+      if (applying || lang !== 'en' || queued) return;
+      queued = true;
+      Promise.resolve().then(() => { queued = false; if (lang === 'en') apply('en'); });
+    });
+    observer.observe(document.body, {childList: true, subtree: true});
+  }
   try {
     const saved = localStorage.getItem(STORAGE);
     if (saved === 'en') apply('en');
