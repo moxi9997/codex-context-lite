@@ -1,5 +1,7 @@
 # Codex Context Lite 本地插件
 
+**0.9.0** 新增 **中/英文双语切换（`l`）**、**参考费用 / 缓存省钱 / 预算守护与 5h 滚动燃尽率**（`~/.codex-context-lite.json`）、**纯本地会话星标/标签/批注**（`~/.codex-context-notes.json`）、**跨会话用户提问检索**、**A/B 胜出徽章与一键复制 Markdown**、**轮次步骤甘特瀑布流**、**文件活动双栏检查器与宽屏拖拽分栏**及零安装合成 Demo。[使用说明](README.md#090-的全量能力对齐双语费用燃尽率批注瀑布流与文件检查器)
+
 **0.8.0** 新增 **Codex 子代理编队视图（Fleet）**（按 `parent_thread_id` / `source.subagent` 展示主线程与子代理树并支持一键切入下钻与返回主线程）、**8 个操作符级 CLI 子命令**（`status` / `statusline` / `doctor` / `watch` / `search` / `fleet` / `compare` / `update`）以及原生面板 **主动异常提醒引擎（`🔔`）**（4 项自定义阈值 + 3 分钟冷却 + 可选 Web Audio 提示音）。[使用说明](README.md#080-的子代理编队操作符-cli-与主动提醒)
 
 **0.7.0** 在概览新增默认折叠的「会话体检」与定制 `/compact` 建议，升级 `⌘K` 命令面板与全套快捷键，新增时间线十字准星 HUD、Unified Diff 补丁着色、缓存命中变化可读标签、脱敏 Markdown 复盘导出，并在原生面板顶栏版本号处内置**可控在线更新**（默认零后台联网、GitHub 白名单 + 双重 SHA-256 + 自动回滚）。[使用说明](README.md#070-的体检处方与交互升级)
@@ -58,8 +60,8 @@ py -3 scripts/build_plugin.py --platform windows
 
 默认输出 `dist/codex-context-lite-marketplace/`，以及对应平台的 ZIP：
 
-- `codex-context-lite-plugin-0.8.0-macos.zip` 使用 `python3 -B`。
-- `codex-context-lite-plugin-0.8.0-windows.zip` 使用 `py -3 -B`，需要已安装 Python 3.9+ 和 Python Launcher。
+- `codex-context-lite-plugin-0.9.0-macos.zip` 使用 `python3 -B`。
+- `codex-context-lite-plugin-0.9.0-windows.zip` 使用 `py -3 -B`，需要已安装 Python 3.9+ 和 Python Launcher。
 
 也可以通过 `--release` 一次性产出双平台 ZIP、跨平台热更新包（`codex-context-lite-bundle.json.gz`）和 `manifest.json`（推送 `v*` 标签时由 `.github/workflows/release.yml` 自动构建并发布到 GitHub Releases）：
 
@@ -160,6 +162,9 @@ Windows 终端中文乱码时运行 `chcp 65001`，或设置 `PYTHONUTF8=1`。MC
 | `context_insights` | app | 跨会话官方计量汇总、每日可确认用量及会话概况 |
 | `context_item` | app | 显式点击后读取单个条目 |
 | `context_fleet` | app | 读取当前聊天的主线程与子代理编队树（只读） |
+| `context_note_save` | app | 保存纯本地会话星标、标签与批注至 `~/.codex-context-notes.json` |
+| `context_notes_list` | app | 读取已星标或指定标签的本地复盘批注 |
+| `context_burn` | app | 计算最近 N 小时滚动燃尽速率与参考预算进度 |
 | `context_update_check` | app | 手动检查 GitHub Releases 最新版本（默认零后台联网） |
 | `context_update_apply` | app | 下载并校验双重 SHA-256 后原地更新插件（失败自动回滚） |
 

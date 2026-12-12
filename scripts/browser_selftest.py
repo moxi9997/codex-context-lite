@@ -613,6 +613,13 @@ check('v0.7.0 redacted markdown export masks local user paths by default',()=>{
   el('redactedExportClose').click();
   return open && text.includes('# Codex Context Lite') && !text.includes('/Users/jjianfeng');
 });
+el('langToggle').click();
+check('v0.9.0 bilingual i18n switches UI to English and restores exact Chinese',()=>{
+  const enOk = document.documentElement.dataset.lang==='en' && el('overviewTab').textContent==='Overview';
+  el('langToggle').click();
+  const zhOk = document.documentElement.dataset.lang==='zh' && el('overviewTab').textContent==='概览';
+  return enOk && zhOk && !!el('browserSplitter');
+});
 let pre=document.createElement('pre');pre.id='browser-check-results';pre.textContent=JSON.stringify(results);document.body.append(pre);
 })().catch(e=>{let pre=document.createElement('pre');pre.id='browser-check-results';pre.textContent=JSON.stringify([{name:'harness',ok:false,error:e.stack}]);document.body.append(pre)});
 </script>

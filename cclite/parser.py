@@ -7,7 +7,7 @@ import os
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict, deque
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from .activity import ActivityLog, activity_anchor
 from .health import compute_health
@@ -769,6 +769,34 @@ class Analyzer:
         residency = tool_residency(self.items, self.requests, self.events)
         streak = longest_failure_streak(self.activity.retry_groups())
         turns_list = list(self.turns.values())
+        file_map = {}
+        for row in self.activity.visible():
+            files = row.get("files") or {}
+            patches = row.get("patches") or {}
+            for fpath, actions in files.items():
+                if not fpath or not actions:
+                    continue
+                rec = file_map.get(fpath)
+                if rec is None:
+                    name = PureWindowsPath(fpath).name if ("\\" in fpath or PureWindowsPath(fpath).drive) else PurePosixPath(fpath).name
+                    rec = file_map[fpath] = {"path": fpath, "name": name or fpath, "reads": 0, "edits": 0, "writes": 0, "deletes": 0, "total": 0, "events": []}
+                rec["total"] += 1
+                if "读取" in actions:
+                    rec["reads"] += 1
+                if "修改" in actions or "移入" in actions or "移出" in actions:
+                    rec["edits"] += 1
+                if "新增" in actions:
+                    rec["writes"] += 1
+                if "删除" in actions:
+                    rec["deletes"] += 1
+                ev = {"line": row["line"], "timestamp": row.get("timestamp"), "actions": list(actions),
+                      "status": row.get("status"), "anchor": activity_anchor(row)}
+                if fpath in patches:
+                    ev["patch"] = patches[fpath]
+                rec["events"].append(ev)
+        file_activity = sorted(file_map.values(), key=lambda x: (-x["total"], -x["reads"], x["name"]))[:40]
+        for rec in file_activity:
+            rec["events"] = rec["events"][-12:]
         return {
             **({"turn_replay": self.activity.replay_index(self.requests, self.events)} if activity_preview else {}),
             "schema_version": 1, "path": str(self.path), "meta": self.meta,
@@ -782,6 +810,7 @@ class Analyzer:
                           "request_input_sum": input_categories},
             "requests": self.requests, "items": self.items, "events": self.events,
             "tool_residency": residency,
+            "file_activity": file_activity,
             "health": compute_health(summary, self.requests, residency, streak, self.activity.visible(),
                                      turns_list, self.events, activity_failures=act_summary["failures"]),
             "tool_intervals": intervals, "phase_intervals": list(self.trace.spans),

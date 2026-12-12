@@ -5,10 +5,12 @@ from base64 import b64encode
 from pathlib import Path
 
 from . import __version__
+from .burn import compute_burn_rate
 from .fleet import FleetIndex
 from .insights import Insights
 from .live import SessionStore
 from .lookup import ActivitySearch
+from .notes import list_noted_sessions, save_session_note
 from .parser import Analyzer
 from .report import render_html
 from .updater import apply_update, check_update
@@ -45,7 +47,8 @@ PREVIOUS_RESOURCES = ("ui://codex-context-lite/context-v2.html",
                       "ui://codex-context-lite/context-0.6.6.html",
                       "ui://codex-context-lite/context-0.6.7.html",
                       "ui://codex-context-lite/context-0.6.8.html",
-                      "ui://codex-context-lite/context-0.7.0.html")
+                      "ui://codex-context-lite/context-0.7.0.html",
+                      "ui://codex-context-lite/context-0.8.0.html")
 PREVIOUS_INSIGHTS_RESOURCES = ("ui://codex-context-lite/insights-0.4.1.html",
                                "ui://codex-context-lite/insights-0.4.3.html",
                                "ui://codex-context-lite/insights-0.4.4.html",
@@ -67,7 +70,8 @@ PREVIOUS_INSIGHTS_RESOURCES = ("ui://codex-context-lite/insights-0.4.1.html",
                                "ui://codex-context-lite/insights-0.6.6.html",
                                "ui://codex-context-lite/insights-0.6.7.html",
                                "ui://codex-context-lite/insights-0.6.8.html",
-                               "ui://codex-context-lite/insights-0.7.0.html")
+                               "ui://codex-context-lite/insights-0.7.0.html",
+                               "ui://codex-context-lite/insights-0.8.0.html")
 MIME = "text/html;profile=mcp-app"
 
 
@@ -129,14 +133,23 @@ TOOLS = [
           "offset": {"type": "integer", "minimum": 0}, "failed_after": {"type": "integer", "minimum": 0},
           "start": {"type": "string", "maxLength": 10}, "end": {"type": "string", "maxLength": 10},
           "turn_id": {"type": "string", "maxLength": 256}, "after_line": {"type": "integer", "minimum": 0}}),
-    tool("context_search", "Search recorded commands, file paths and tool errors across local chats; UI only.",
+    tool("context_search", "Search recorded commands, file paths, tool errors and user prompts across local chats; UI only.",
          {"query": {"type": "string", "maxLength": 128}, "offset": {"type": "integer", "minimum": 0},
+          "kind": {"type": "string", "enum": ["all", "command", "file", "error", "user"]},
           "project_source_id": SOURCE, "start": {"type": "string", "maxLength": 10}, "end": {"type": "string", "maxLength": 10}}),
     tool("context_item", "Read one visible item on explicit expansion, capped at 256000 characters; UI only.",
          {"source_id": SOURCE, "index": {"type": "integer", "minimum": 0},
           "generation": {"type": "string", "maxLength": 128}}),
     tool("context_fleet", "List the parent thread and subagent rollout tree for the selected chat; UI only.",
          {"source_id": SOURCE}),
+    tool("context_note_save", "Save a local star, tag list, or review note in ~/.codex-context-notes.json (never touches CODEX_HOME); UI only.",
+         {"session_key": {"type": "string", "maxLength": 160}, "starred": {"type": "boolean"},
+          "tags": {"type": "string", "maxLength": 512}, "note": {"type": "string", "maxLength": 2000}},
+         read_only=False, open_world=False),
+    tool("context_notes_list", "List starred or tagged local session notes from ~/.codex-context-notes.json; UI only.",
+         {"starred_only": {"type": "boolean"}, "tag": {"type": "string", "maxLength": 64}}),
+    tool("context_burn", "Compute rolling N-hour token velocity and reference spend rate; UI only.",
+         {"hours": {"type": "integer", "minimum": 1, "maximum": 72}}),
     tool("context_update_check", "Manually check GitHub Releases for a newer plugin version; UI only, zero background network.",
          read_only=True, open_world=True),
     tool("context_update_apply", "Download and apply a SHA-256 verified release bundle to this plugin directory with atomic rollback; UI only.",
@@ -204,6 +217,21 @@ class Server:
             return ui_result(self.insights.report(**arguments))
         if name == "context_search":
             return ui_result(self.search.search(**arguments))
+        if name == "context_note_save":
+            return ui_result(dict(save_session_note(
+                arguments.get("session_key"),
+                starred=arguments.get("starred"),
+                tags=arguments.get("tags"),
+                note=arguments.get("note"),
+            ), kind="note_saved"))
+        if name == "context_notes_list":
+            return ui_result({"kind": "notes", "entries": list_noted_sessions(
+                starred_only=bool(arguments.get("starred_only", False)),
+                tag=arguments.get("tag", ""),
+            )})
+        if name == "context_burn":
+            rep = self.insights.report()
+            return ui_result(dict(compute_burn_rate(rep["sessions"], window_hours=arguments.get("hours")), kind="burn"))
         if name == "context_panel":
             # Opening a panel does not scan logs or inject their contents into chat.
             return ui_result({"kind": "ready", "host_thread_id": thread_identity(meta)})

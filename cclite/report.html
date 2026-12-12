@@ -20,6 +20,7 @@ __REPORT_STYLES__
       <button id="findOpen" type="button" aria-haspopup="dialog">查找 / 跳转 <kbd id="findKey">Ctrl K</kbd></button>
       <button id="findBack" type="button" hidden>← 返回跳转前</button>
       <button id="exportMd" type="button" aria-haspopup="dialog" title="导出脱敏 Markdown 复盘 (e)">脱敏复盘</button>
+      <button id="langToggle" type="button" aria-label="Switch to English (l)" title="切换中英文界面 (l)">EN</button>
       <button id="shortcutsOpen" type="button" aria-haspopup="dialog" aria-label="键盘快捷键" title="键盘快捷键 (?)">?</button>
       <button id="theme" type="button" aria-label="切换主题">切换主题</button>
       <button id="backToInsights" type="button" hidden>← 返回会话汇总</button>
@@ -126,6 +127,21 @@ __REPORT_STYLES__
       <p id="insightsScope" class="meta"></p>
     </div>
     <div id="insightsKpis" class="insights-kpis"></div>
+    <section class="card insights-economy" id="insightsEconomy" hidden>
+      <div class="head">
+        <div class="title-group">
+          <h2>参考费用与燃尽率</h2>
+          <span class="estimate-note" id="economyNote">≈ ref cost · 按本地配置参考单价估算，非官方账单</span>
+        </div>
+        <div class="toolbar">
+          <button type="button" id="economyCurrency" title="切换美元 / 人民币显示">$ / ¥</button>
+        </div>
+      </div>
+      <div class="body">
+        <div class="economy-grid" id="economyMetrics"></div>
+        <div class="budget-guard" id="economyBudget"></div>
+      </div>
+    </section>
     <div class="grid2 insights-trends" id="insightsTrends">
       <section class="card">
         <div class="head">
@@ -169,6 +185,7 @@ __REPORT_STYLES__
         <div class="diagnostic-controls task-pickers">
           <label>会话 A <select id="taskA"></select></label>
           <label>会话 B <select id="taskB"></select></label>
+          <button type="button" id="taskCopyMd" hidden>复制对比 Markdown</button>
         </div>
         <p class="meta" id="taskScope" role="status"></p>
         <div id="taskReadings" hidden>
@@ -195,7 +212,8 @@ __REPORT_STYLES__
           <button type="button" data-mode="activity" id="lookupMode" aria-pressed="false" hidden>日志搜索</button>
         </div>
         <div class="toolbar insights-session-controls">
-          <input id="insightsSearch" type="search" placeholder="搜索标题、项目或模型" aria-label="搜索会话" maxlength="128">
+          <button type="button" id="insightsStarFilter" aria-pressed="false" title="仅看已星标会话">★ 仅看星标</button>
+          <input id="insightsSearch" type="search" placeholder="搜索标题、项目、模型或标签" aria-label="搜索会话" maxlength="128">
           <select id="insightsSort" aria-label="会话排序">
             <option value="activity">最近活动</option><option value="tokens">Token 用量</option>
             <option value="occupancy">最高窗口占用</option>
@@ -218,7 +236,9 @@ __REPORT_STYLES__
       <p id="modelUsageNote" class="meta" hidden>用量按普通请求统计。回复速度按已计量正文的总 Token 数除以这些消息的总时长，归入消息所在轮次的模型。</p>
       <div id="insightsSessions" class="insights-sessions"></div>
       <div id="lookupPane" class="body" hidden>
-        <div class="diagnostic-controls"><span id="lookupStatus" role="status" class="meta"></span>
+        <div class="diagnostic-controls">
+          <label>范围 <select id="lookupKind" aria-label="搜索类型"><option value="all">全部</option><option value="command">命令</option><option value="file">文件</option><option value="error">报错</option><option value="user">用户提问</option></select></label>
+          <span id="lookupStatus" role="status" class="meta"></span>
           <button id="lookupPrev" type="button" hidden>上一页</button><button id="lookupNext" type="button" hidden>下一页</button></div>
         <div id="lookupHits"></div>
       </div>
@@ -276,6 +296,7 @@ __REPORT_STYLES__
       <div class="body"><div class="diagnostic-controls"><label>轮次 <select id="slowTurn"></select></label><button id="slowTrace" type="button">查看本轮耗时</button><span class="meta" id="ttftDistribution"></span></div>
         <p id="slowReading"></p><div id="toolWaterfall" role="img" aria-label="工具运行区间"></div>
         <div class="time-axis" id="toolTimeAxis" hidden></div>
+        <div id="turnGantt" class="turn-gantt" hidden></div>
         <div id="longestTools" class="meta"></div></div>
     </section>
     <section class="card" id="currentCard">
@@ -353,6 +374,25 @@ __REPORT_STYLES__
         </table></div>
       </div>
     </section>
+    <details class="card file-inspector-card" id="fileInspectorCard" hidden>
+      <summary class="head health-summary">
+        <div class="title-group">
+          <h2 id="fileInspectorTitle">文件活动检查器</h2>
+          <span class="meta" id="fileInspectorCount"></span>
+        </div>
+        <span class="meta">宽屏支持拖拽中线调节比例 · 双击重置</span>
+      </summary>
+      <div class="body">
+        <div class="file-inspector-split" id="fileInspectorSplit">
+          <div class="file-list-pane">
+            <input type="search" id="fileInspectorSearch" placeholder="筛选文件名或路径" aria-label="筛选文件">
+            <ul id="fileInspectorList" class="file-inspector-list"></ul>
+          </div>
+          <div class="pane-splitter" id="fileSplitter" role="separator" aria-orientation="vertical" title="拖拽调节左右比例，双击重置"></div>
+          <div class="file-detail-pane" id="fileInspectorDetail"></div>
+        </div>
+      </div>
+    </details>
     <div class="grid2">
       <section class="card">
         <div class="head"><h2>工具分布</h2><button type="button" id="browseToolHistory">按程序或文件查看</button></div>
@@ -557,10 +597,11 @@ __REPORT_STYLES__
       <h4>最大的可见条目变化 <small class="meta">≈ estimate · 估算值，非官方分类统计</small></h4>
       <p id="incidentDifference"></p><p id="incidentRecovery" class="meta"></p><ul id="cacheTopChanges"></ul>
     </section>
-    <div class="body browser">
+    <div class="body browser" id="browserSplit">
       <div class="category-pane">
         <div class="categories" id="categories" aria-label="上下文分类"></div>
         <p class="small category-note">≈ estimate · 估算值，非官方分类统计</p>
+        <div class="pane-splitter browser-splitter" id="browserSplitter" role="separator" aria-orientation="vertical" title="拖拽调节左右比例，双击重置"></div>
       </div>
       <div class="item-pane">
         <div class="item-tools">
@@ -621,6 +662,7 @@ __REPORT_STYLES__
     <div><dt><kbd>/</kbd></dt><dd>聚焦当前视图搜索框</dd></div>
     <div><dt><kbd>j</kbd> / <kbd>k</kbd></dt><dd>在实时流或时间线中切换下一项 / 上一项</dd></div>
     <div><dt><kbd>e</kbd></dt><dd>打开脱敏 Markdown 复盘导出</dd></div>
+    <div><dt><kbd>l</kbd></dt><dd>切换中文 / English 界面</dd></div>
     <div><dt><kbd>t</kbd></dt><dd>切换浅色 / 深色主题</dd></div>
     <div><dt><kbd>r</kbd></dt><dd>手动刷新原生实时面板</dd></div>
     <div><dt><kbd>?</kbd></dt><dd>打开或关闭快捷键速查表</dd></div>
@@ -637,6 +679,18 @@ __REPORT_STYLES__
     <button type="button" id="redactedExportCopy">复制 Markdown</button>
     <button type="button" id="redactedExportSave">下载 .md</button>
     <button type="button" id="redactedExportClose">关闭</button>
+  </div>
+</dialog>
+<dialog id="noteDialog" aria-labelledby="noteDialogTitle">
+  <h2 id="noteDialogTitle">会话星标、标签与复盘批注</h2>
+  <p id="noteSessionLabel" class="meta"></p>
+  <label class="redact-toggle"><input type="checkbox" id="noteStarInput"> 标星此会话（★）</label>
+  <label class="note-field">标签（逗号分隔，如 perf, cache）<input type="text" id="noteTagsInput" maxlength="256" placeholder="perf, cache, regression"></label>
+  <label class="note-field">复盘批注<textarea id="noteTextInput" rows="4" maxlength="2000" placeholder="记录关键根因、参数结论或后续行动项…"></textarea></label>
+  <p class="small" id="noteDialogStatus" role="status"></p>
+  <div class="toolbar">
+    <button type="button" id="noteSaveBtn">保存</button>
+    <button type="button" id="noteCloseBtn">关闭</button>
   </div>
 </dialog>
 <dialog id="lineDialog" aria-labelledby="lineTitle"><h2 id="lineTitle"></h2><dl id="lineFields" class="reading-grid"></dl>

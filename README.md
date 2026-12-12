@@ -1,5 +1,7 @@
 # codex-context-lite
 
+**简体中文** · [English](./README_EN.md) · [插件说明](./PLUGIN.md) · [在线合成 Demo](./docs/demo/index.html)
+
 本地、只读、离线的 Codex rollout JSONL 分析工具。Python **3.9+**，仅标准库；支持 macOS 与 Windows。读取日志后输出终端报告、UTF-8 JSON、Markdown 或一个可离线双击打开的 HTML。
 
 克隆仓库后可用合成会话生成第一份离线报告。macOS 运行 `python3 codex_context_lite.py --session tests/fixtures/compaction.jsonl --html report.html --open`，Windows 将 `python3` 换成 `py -3`。文中 `reports/` 链接指向运行验收时在本机生成的文件。
@@ -49,6 +51,14 @@
 | 3 · 已实现 | 脱敏诊断片段和精确定位 | 从时间线或浏览器导出选点、对照读数和选定范围。独立 HTML 按原请求编号定位。[真实片段](reports/0.6.6/context-snippet-R1732.html) · [Perfetto 定位设计](https://perfetto.dev/docs/visualization/deep-linking-to-perfetto-ui) |
 | 4 · 已实现 | 目标窗口容量试算 | 用实测输入回放指定容量，可定位首次超窗和最大超出量。 |
 | 5 · 已实现 | 同任务跨会话对照 | 手动选择两个会话，核对测试命令的结果、耗时、未缓存输入、速度和重试。[AGY 会话对比](https://github.com/moxi9997/agy-context/blob/main/README.md) |
+
+### 0.9.0 的全量能力对齐（双语、费用燃尽率、批注、瀑布流与文件检查器）
+
+- **中/英文双语 i18n 一键切换**：顶栏新增 `EN / 中文` 切换按钮（快捷键 `l`），零依赖实时切换单会话、会话汇总与原生面板界面语言，并配套 [README_EN.md](README_EN.md)。
+- **可选参考费用、缓存省钱、预算守护与 5h 滚动燃尽率**：独立用户配置文件 `~/.codex-context-lite.json`（绝不碰 `~/.codex`），支持自定义模型单价、`$ / ¥` 一键切换、日/7 天/30 天预算进度条与 5 小时滚动燃尽速率；CLI 新增 `burn` 与 `config [show|init|path]` 子命令，统一标注「按本地参考单价估算，非官方账单」。
+- **纯本地会话星标（`★`）、标签（`#tag`）与复盘批注**：独立存储于 `~/.codex-context-notes.json`，Insights 卡片支持一键标星、批注弹窗与 `★ 仅看星标` / 标签搜索筛选；CLI 同步新增 `note` 与 `notes` 子命令，MCP 新增 `context_note_save` / `context_notes_list`。
+- **跨会话搜索补齐「用户提问」+ A/B 胜出高亮 & 周期周报**：日志搜索新增按类型筛选（`全部 / 命令 / 文件 / 报错 / 用户提问`），同任务 A/B 对照自动标出胜出项并支持「复制对比 Markdown」，会话汇总脱敏复盘导出自动包含两周环比与模型效率排行。
+- **轮次步骤甘特瀑布流 + 文件活动双栏检查器 + 宽屏拖拽分栏 + 在线合成 Demo**：慢轮次内嵌按时间串联的 `TTFT / 推理 / 正文生成 / 工具` 瀑布流；概览新增独立「文件活动检查器」（双栏展示文件读/改/写计数、`≥3× 重复读` 预警与彩色 Unified Diff）；上下文浏览器与文件检查器宽屏支持拖拽中线调节比例并记忆；新增 `scripts/build_demo.py` 生成 [docs/demo/index.html](docs/demo/index.html) 零安装双面交互 Demo。
 
 ### 0.8.0 的子代理编队、操作符 CLI 与主动提醒
 

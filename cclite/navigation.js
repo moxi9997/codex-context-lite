@@ -18,6 +18,7 @@
   const sections = [
     ['会话体检','overviewTab','healthCard','诊断入口'],
     ['子代理编队','overviewTab','fleetCard','诊断入口'],
+    ['文件活动检查器','overviewTab','fileInspectorCard','诊断入口'],
     ['失败与重试','activityTab','activityFilters','诊断入口'],
     ['目标窗口','timelineTab','capacity','诊断入口'],
     ['四轨耗时','timelineTab','phaseTrace','诊断入口'],
@@ -31,6 +32,7 @@
     ['浏览器','browserTab',null,'会话视图'],
     ['事件','eventsTab',null,'会话视图'],
     ['导出脱敏复盘',null,'action:export','快捷操作'],
+    ['切换中文 / English',null,'action:lang','快捷操作'],
     ['切换浅色/深色主题',null,'action:theme','快捷操作'],
     ['键盘快捷键速查',null,'action:shortcuts','快捷操作'],
   ];
@@ -40,6 +42,7 @@
     ['两周对比',null,'insightsPeriods','汇总视图'],
     ['活动热力图',null,'insightsTrends','汇总视图'],
     ['导出脱敏复盘',null,'action:export','快捷操作'],
+    ['切换中文 / English',null,'action:lang','快捷操作'],
     ['切换浅色/深色主题',null,'action:theme','快捷操作'],
     ['键盘快捷键速查',null,'action:shortcuts','快捷操作'],
   ];
@@ -76,6 +79,22 @@
         `- 总处理 Token：${fmtNum(t.total_tokens)}（输入 ${fmtNum(t.input_tokens)} · 缓存 ${fmtNum(t.cached_input_tokens)} · 输出 ${fmtNum(t.output_tokens)}）`,
         `- 缓存命中率：${Number.isFinite(r.cache_hit_rate) ? (r.cache_hit_rate * 100).toFixed(2) + '%' : '—'}`,
         `- 工具调用 / 压缩：${fmtNum(r.tool_calls)} / ${fmtNum(r.compactions)}`);
+      if (r.economy) {
+        const e = r.economy, sym = e.currency === 'CNY' ? '¥' : '$', rate = e.currency === 'CNY' ? (e.cny_rate || 7.2) : 1;
+        out.push(`- 参考消费（估算）：${sym}${(e.cost_usd * rate).toFixed(2)} · 缓存省钱 ${sym}${(e.cache_savings_usd * rate).toFixed(2)} · 预算进度 ${e.budget_pct}%`);
+      }
+      if (r.comparison?.previous && r.comparison?.current) {
+        const p = r.comparison.previous, c = r.comparison.current;
+        out.push('', '## 周期环比（两周对比）', '', '| 周期 | 日期 | 普通请求 | 均值未缓存/请求 | 正文速度 |', '| --- | --- | ---: | ---: | ---: |',
+          `| 上期 | ${p.start} ~ ${p.end} | ${fmtNum(p.requests)} | ${p.average_uncached != null ? fmtNum(Math.round(p.average_uncached)) : '—'} | ${p.output_speed?.tokens_per_second != null ? p.output_speed.tokens_per_second.toFixed(1) + ' tok/s' : '—'} |`,
+          `| 本期 | ${c.start} ~ ${c.end} | ${fmtNum(c.requests)} | ${c.average_uncached != null ? fmtNum(Math.round(c.average_uncached)) : '—'} | ${c.output_speed?.tokens_per_second != null ? c.output_speed.tokens_per_second.toFixed(1) + ' tok/s' : '—'} |`);
+      }
+      if (r.model_usage?.length) {
+        out.push('', '## 模型效率排行', '', '| 模型 | 普通请求 | 未缓存输入 | 输出 Token | 回复速度 |', '| --- | ---: | ---: | ---: | ---: |');
+        for (const m of r.model_usage) {
+          out.push(`| ${m.model || '模型未知'} | ${fmtNum(m.requests)} | ${fmtNum(m.uncached_input_tokens)} | ${fmtNum(m.output_tokens)} | ${m.output_speed?.tokens_per_second != null ? m.output_speed.tokens_per_second.toFixed(1) + ' tok/s' : '—'} |`);
+        }
+      }
       if (r.projects?.length) {
         out.push('', '## 项目用量（Top 8）', '', '| 项目 | 会话 | 处理 Token |', '| --- | ---: | ---: |');
         for (const p of r.projects.slice(0, 8)) out.push(`| ${p.cwd || '未记录目录'} | ${fmtNum(p.session_count)} | ${fmtNum(p.totals?.total_tokens)} |`);
@@ -278,6 +297,7 @@
     if (typeof row[2] === 'string' && row[2].startsWith('action:')) {
       const action = row[2].slice(7);
       if (action === 'export') openExportDialog();
+      else if (action === 'lang') window.ContextI18n?.toggle();
       else if (action === 'theme') $('theme')?.click();
       else if (action === 'shortcuts') openShortcuts();
       return;
@@ -423,6 +443,7 @@
       return;
     }
     if (k === 't') { e.preventDefault(); $('theme')?.click(); return; }
+    if (k === 'l') { e.preventDefault(); window.ContextI18n?.toggle(); return; }
     if (k === 'e') { e.preventDefault(); openExportDialog(); return; }
     if (k === 'r') {
       const btn = document.querySelector('#liveSlot button');

@@ -322,6 +322,43 @@
       $('toolTimeAxis').replaceChildren(element('span', '', '0 秒'), element('span', '', timed.length + ' 个区间 · 最多并行 ' + lanes.length + ' 个'),
         element('span', '', measuredTime(end - begin)));
     }
+    const gantt = $('turnGantt');
+    gantt.replaceChildren();
+    const tStart = Date.parse(turn.start);
+    const steps = [];
+    if (Number.isFinite(turn.ttft_ms) && turn.ttft_ms > 0 && Number.isFinite(tStart)) {
+      steps.push({lane: 'ttft', label: '首字等待 TTFT', start: tStart, end: tStart + turn.ttft_ms, line: null});
+    }
+    for (const s of (report.phase_intervals || [])) {
+      if (s.turn_id === turn.turn_id && Number.isFinite(s.start_ms) && Number.isFinite(s.end_ms)) {
+        const names = {reasoning: '推理', reply: '正文生成', compaction: '压缩'};
+        steps.push({lane: s.lane, label: (names[s.lane] || s.lane) + ' · L' + s.line, start: s.start_ms, end: s.end_ms, line: s.line});
+      }
+    }
+    for (const s of timed) {
+      steps.push({lane: 'tool', label: s.name + ' · L' + s.line, start: s.start_ms, end: s.end_ms, line: s.line});
+    }
+    steps.sort((a, b) => a.start - b.start || a.end - b.end);
+    gantt.hidden = !steps.length;
+    if (steps.length) {
+      const gStart = Math.min(...steps.map(x => x.start), Number.isFinite(tStart) ? tStart : Infinity);
+      const gEnd = Math.max(...steps.map(x => x.end), Number.isFinite(Date.parse(turn.end)) ? Date.parse(turn.end) : gStart);
+      const gSpan = Math.max(1, gEnd - gStart);
+      gantt.append(element('p', 'meta', '本轮步骤瀑布流（共 ' + steps.length + ' 步 · 跨度 ' + measuredTime(gSpan) + '）'));
+      for (const st of steps.slice(0, 18)) {
+        const row = element('div', 'gantt-row');
+        const lbl = st.line ? element('button', 'diagnostic-link gantt-label', st.label) : element('span', 'gantt-label', st.label);
+        if (st.line) { lbl.type = 'button'; lbl.onclick = () => diagnostics.showLine(st.line); }
+        const track = element('div', 'gantt-track');
+        const bar = element('span', 'gantt-bar');
+        bar.dataset.lane = st.lane;
+        bar.style.left = Math.max(0, Math.min(99, 100 * (st.start - gStart) / gSpan)).toFixed(2) + '%';
+        bar.style.width = Math.max(0.8, 100 * Math.max(1, st.end - st.start) / gSpan).toFixed(2) + '%';
+        track.append(bar);
+        row.append(lbl, track, element('small', 'meta gantt-ms', measuredTime(st.end - st.start)));
+        gantt.append(row);
+      }
+    }
     const longest = [...spans].sort((a,b) => b.duration_ms - a.duration_ms || a.line - b.line).slice(0, 5);
     $('longestTools').append(element('p', '', longest.length ? '耗时最长的工具' : '缺少可定位到本轮的工具耗时。'));
     for (const span of longest) {
@@ -1995,6 +2032,7 @@
     renderSummary();
     renderHealth();
     renderResidency();
+    renderFileInspector();
     renderSlowTurns(changed);
     inspectCache();
     renderLandmarks();
@@ -2208,6 +2246,100 @@
     (state.focus?.isConnected ? state.focus : state.tab).focus({preventScroll:true});
     window.scrollTo(0, state.top);
   }
+  function bindSplitter(handleId, containerId, cssVar, storageKey, defaultPx, minPx, maxRatio) {
+    const handle = $(handleId), box = $(containerId);
+    if (!handle || !box) return;
+    const applyWidth = px => { box.style.setProperty(cssVar, Math.round(px) + 'px'); };
+    try {
+      const saved = Number(localStorage.getItem(storageKey));
+      if (Number.isFinite(saved) && saved >= minPx) applyWidth(saved);
+    } catch {}
+    handle.ondblclick = () => {
+      box.style.removeProperty(cssVar);
+      try { localStorage.removeItem(storageKey); } catch {}
+    };
+    handle.onpointerdown = e => {
+      e.preventDefault();
+      handle.setPointerCapture?.(e.pointerId);
+      const rect = box.getBoundingClientRect();
+      const move = ev => {
+        const px = Math.max(minPx, Math.min(rect.width * maxRatio, ev.clientX - rect.left));
+        applyWidth(px);
+      };
+      const up = ev => {
+        handle.removeEventListener('pointermove', move);
+        handle.removeEventListener('pointerup', up);
+        const px = Math.max(minPx, Math.min(rect.width * maxRatio, ev.clientX - rect.left));
+        try { localStorage.setItem(storageKey, String(Math.round(px))); } catch {}
+      };
+      handle.addEventListener('pointermove', move);
+      handle.addEventListener('pointerup', up);
+    };
+  }
+
+  let selectedInspectFile = null;
+  function renderDiffPre(text) {
+    const pre = element('pre', 'replay-detail diff-view');
+    for (const rawLine of String(text).split(/\r?\n/)) {
+      const cls = rawLine.startsWith('@@') ? 'diff-line diff-hunk' :
+        (rawLine.startsWith('+') && !rawLine.startsWith('+++')) ? 'diff-line diff-add' :
+        (rawLine.startsWith('-') && !rawLine.startsWith('---')) ? 'diff-line diff-del' : 'diff-line';
+      pre.append(element('span', cls, rawLine));
+    }
+    return pre;
+  }
+
+  function renderFileInspector() {
+    const card = $('fileInspectorCard'), files = report.file_activity || [];
+    card.hidden = !files.length;
+    if (!files.length) return;
+    const repeated = files.filter(f => f.reads >= 3).length;
+    setText('fileInspectorCount', number(files.length) + ' 个文件' + (repeated ? ' · ' + repeated + ' 个重复读 ≥3×' : ''));
+    const q = ($('fileInspectorSearch')?.value || '').trim().toLowerCase();
+    const visible = files.filter(f => !q || f.name.toLowerCase().includes(q) || f.path.toLowerCase().includes(q));
+    if (!visible.some(f => f.path === selectedInspectFile)) selectedInspectFile = visible[0]?.path || null;
+    const list = $('fileInspectorList');
+    list.replaceChildren();
+    for (const f of visible) {
+      const li = element('li');
+      const btn = element('button', 'file-pick' + (f.path === selectedInspectFile ? ' is-selected' : ''));
+      btn.type = 'button';
+      const top = element('div', 'file-pick-top');
+      top.append(element('strong', '', f.name));
+      if (f.reads >= 3) top.append(element('span', 'health-sev', '重复读 ' + f.reads + '×'));
+      const badges = [];
+      if (f.reads) badges.push('读 ' + f.reads);
+      if (f.edits) badges.push('改 ' + f.edits);
+      if (f.writes) badges.push('增 ' + f.writes);
+      if (f.deletes) badges.push('删 ' + f.deletes);
+      btn.append(top, element('small', 'meta', badges.join(' · ') || '引用 ' + f.total));
+      btn.title = f.path;
+      btn.onclick = () => { selectedInspectFile = f.path; renderFileInspector(); };
+      li.append(btn);
+      list.append(li);
+    }
+    const detail = $('fileInspectorDetail');
+    detail.replaceChildren();
+    const cur = visible.find(f => f.path === selectedInspectFile);
+    if (!cur) { detail.append(element('p', 'meta', '无匹配文件。')); return; }
+    detail.append(element('strong', '', cur.name), element('p', 'meta path', cur.path));
+    for (const ev of [...cur.events].reverse()) {
+      const box = element('div', 'file-ev');
+      const head = element('div', 'file-ev-head');
+      const jump = element('button', 'diagnostic-link', 'L' + ev.line);
+      jump.type = 'button';
+      jump.onclick = () => window.ContextActivity.openLine({line: ev.line, anchor: ev.anchor});
+      head.append(jump, element('span', 'activity-detail', ev.actions.join(' / ')));
+      if (ev.timestamp) head.append(element('small', 'meta', shortTime(ev.timestamp, true)));
+      box.append(head);
+      if (ev.patch) box.append(renderDiffPre(ev.patch));
+      detail.append(box);
+    }
+  }
+  $('fileInspectorSearch')?.addEventListener('input', renderFileInspector);
+  bindSplitter('browserSplitter', 'browserSplit', '--browser-split', 'cclite_split_browser', 220, 140, 0.55);
+  bindSplitter('fileSplitter', 'fileInspectorSplit', '--file-split', 'cclite_split_file', 250, 160, 0.6);
+
   window.ContextReport = {navigationState, restoreNavigation, renderFleet,
     jumpRange(a,b) { explorer.choose(a,b); diagnostics.openWall(null); },
     jumpRequest(r) { pickStep(r.step, true); selectTab($('browserTab'), $('browserTitle')); },

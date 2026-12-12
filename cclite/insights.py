@@ -6,8 +6,11 @@ from datetime import date, datetime, timedelta, timezone
 
 from . import __version__
 from .activity import command_info, command_programs, tool_outcome
+from .burn import compute_burn_rate, session_ref_cost
 from .comparison import CommandEvidence, add_task_metrics, task_metrics
+from .config import get_config_path, load_config
 from .live import fingerprint
+from .notes import get_notes_path, load_notes_store
 from .parser import Analyzer, ROLLOUT_DECODER, TOKEN_KEYS, locate_events, timestamp, usage
 from .speed import speed_totals
 
@@ -549,6 +552,12 @@ class Insights:
             sources.append((row, modified, metrics))
         self.cache = {key: value for key, value in self.cache.items() if key in active_keys}
         digest.update(str(failures).encode("ascii"))
+        for aux_path in (get_config_path(), get_notes_path()):
+            try:
+                st = aux_path.stat()
+                digest.update(f"{aux_path}:{st.st_size}:{st.st_mtime_ns}".encode("utf-8"))
+            except OSError:
+                pass
         revision = digest.hexdigest()
         def phase_points(metrics):
             rows = metrics["phase_points"]
@@ -569,6 +578,11 @@ class Insights:
         project_sources = {}
         weeks = comparison_weeks(end)
         project_comparisons = defaultdict(list)
+        cfg = load_config()
+        notes_map = load_notes_store()["sessions"]
+        total_ref_cost = 0.0
+        total_cache_savings = 0.0
+        cost_metered = 0
         for row, modified, metrics in sources:
             cwd = row["cwd"] if isinstance(row["cwd"], str) and row["cwd"] else None
             project_sources.setdefault(cwd, row["source_id"])
@@ -592,6 +606,7 @@ class Insights:
                 pair = cache_pair(view["totals"])
             session = dict(
                 {k: row[k] for k in ("source_id", "title", "modified")}, cwd=cwd,
+                session_key=row.get("thread_id") or row.get("session_id") or row["source_id"],
                 modified_at=modified.isoformat(timespec="seconds"), activity_at=activity.isoformat(timespec="seconds"),
                 totals=view["totals"], tool_counts=dict(view["tools"]), programs={k: dict(v) for k, v in view["programs"].items()},
                 cache_usage={"input_tokens": pair[0], "cached_input_tokens": pair[1]} if pair is not None else None,
@@ -603,10 +618,35 @@ class Insights:
                 task=view["task"],
                 model=view["model"] or metrics["model"], partial=view["partial"],
             )
+            econ = session_ref_cost(session, cfg)
+            session["ref_cost_usd"] = econ["cost_usd"]
+            session["cache_savings_usd"] = econ["cache_savings_usd"]
+            if econ["cost_usd"] is not None:
+                cost_metered += 1
+                total_ref_cost += econ["cost_usd"]
+                total_cache_savings += econ["cache_savings_usd"] or 0.0
+            note_entry = notes_map.get(session["session_key"]) or notes_map.get(session["source_id"])
+            if note_entry:
+                session["note"] = note_entry
             if include_phases:
                 session["phase_points"] = phase_points(metrics)
             sessions.append(session)
             project_sessions[cwd].append(session)
+        burn = compute_burn_rate(sessions, cfg=cfg)
+        budget_key = "today" if (days == 1 or meter_days == 1 or meter_date) else "d7" if (days == 7 or meter_days == 7) else "d30"
+        budget_cap = cfg["budgets"][budget_key]
+        economy = {
+            "note": "≈ ref cost · 按本地配置参考单价估算，非官方账单",
+            "currency": cfg["currency"],
+            "cny_rate": cfg["cny_rate"],
+            "cost_usd": round(total_ref_cost, 4),
+            "cache_savings_usd": round(total_cache_savings, 4),
+            "metered_sessions": cost_metered,
+            "budget_key": budget_key,
+            "budget_cap_usd": budget_cap,
+            "budget_pct": round(100.0 * total_ref_cost / budget_cap, 1) if budget_cap > 0 else 0.0,
+            "burn_rate": burn,
+        }
         daily = defaultdict(Counter)
         projects = []
         for cwd, series in project_days.items():
@@ -619,4 +659,5 @@ class Insights:
                                      -p["session_count"], p["cwd"] or ""))
         return {"kind": "insights", "revision": revision, "days": days, "period": period, "sessions": sessions, "projects": projects,
                 "comparison": compare_periods(weeks, [chat for group in project_comparisons.values() for chat in group]),
+                "economy": economy,
                 **scope_metrics(sessions), "unreadable": failures, "daily": daily_series(daily, daily_dates)}

@@ -35,7 +35,7 @@ def render_html(report, *, entrypoint=None):
             .replace("__REPORT_STYLES__", styles)
             .replace("__ACTIVITY_SCRIPT__", activity)
             .replace("__REPORT_SCRIPT__", script)
-            .replace("__NAVIGATION_SCRIPT__", (root / "navigation.js").read_text(encoding="utf-8"))
+            .replace("__NAVIGATION_SCRIPT__", (root / "navigation.js").read_text(encoding="utf-8") + "\n" + (root / "i18n.js").read_text(encoding="utf-8"))
             .replace("__INSIGHTS_SCRIPT__", "<script>\n" + insights + "\n</script>" if insights else "")
             .replace("__PANEL_SCRIPT__", "<script>\n" + bridge + "\n</script>" if panel else "")
             .replace("__SNIPPET_SCRIPT__", snippet)

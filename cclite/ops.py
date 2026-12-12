@@ -7,14 +7,18 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from . import __version__
+from .burn import compute_burn_rate
+from .config import get_config_path, init_config, load_config
 from .fleet import FleetIndex
+from .insights import Insights
 from .live import LiveRollout, SessionStore
 from .lookup import ActivitySearch
+from .notes import list_noted_sessions, save_session_note
 from .parser import analyze
 from .redact import redact_text
 from .updater import apply_update, check_update
 
-SUBCOMMANDS = frozenset({"status", "statusline", "doctor", "watch", "search", "fleet", "compare", "update"})
+SUBCOMMANDS = frozenset({"status", "statusline", "doctor", "watch", "search", "fleet", "compare", "update", "burn", "note", "notes", "config"})
 
 
 def _short_num(value):
@@ -249,7 +253,8 @@ def run_subcommand(cmd, argv, *, helpers):
 
     if cmd == "search":
         p = argparse.ArgumentParser(prog="codex-context-lite search")
-        p.add_argument("query", help="要搜索的命令片段、文件路径或报错关键词")
+        p.add_argument("query", help="要搜索的命令片段、文件路径、报错或用户提问关键词")
+        p.add_argument("--kind", choices=("all", "command", "file", "error", "user"), default="all")
         p.add_argument("--days", type=int, metavar="N", help="仅搜索最近 N 天")
         p.add_argument("--limit", type=int, default=20)
         p.add_argument("--json", action="store_true")
@@ -266,7 +271,7 @@ def run_subcommand(cmd, argv, *, helpers):
         total = 0
         unreadable = 0
         while len(hits) < args.limit:
-            page = searcher.search(args.query, offset=offset, start=start)
+            page = searcher.search(args.query, offset=offset, start=start, kind=args.kind)
             total = page["count"]
             unreadable = page["unreadable"]
             hits.extend(page["entries"])
@@ -434,5 +439,94 @@ def run_subcommand(cmd, argv, *, helpers):
         else:
             print(clean(res.get("message") or "更新完成。"))
         return 0 if res.get("ok") else 1
+
+    if cmd == "burn":
+        p = argparse.ArgumentParser(prog="codex-context-lite burn")
+        p.add_argument("--hours", type=int, default=None)
+        p.add_argument("--json", action="store_true")
+        args = p.parse_args(argv)
+        if args.hours is not None and not 1 <= args.hours <= 72:
+            p.error("--hours 必须为 1 至 72 之间的整数。")
+        rep = Insights(SessionStore(codex_home())).report()
+        res = compute_burn_rate(rep["sessions"], window_hours=args.hours)
+        if args.json:
+            print(json.dumps(res, ensure_ascii=False, allow_nan=False))
+            return 0
+        sym, rate = ("¥", res["cny_rate"]) if res["currency"] == "CNY" else ("$", 1.0)
+        rows = [
+            ("滚动窗口", f"最近 {res['window_hours']} 小时 · {res['sessions_count']} 个活跃会话"),
+            ("Token 速率", f"{fmt(res['tokens_per_min'])} tok/min · 窗口总计 {fmt(res['total_tokens'])}"),
+            ("参考消费 (估算)", f"{sym}{res['estimated_cost_usd'] * rate:.2f} ({sym}{res['usd_per_hour'] * rate:.2f}/h)"),
+            ("缓存命中省钱", f"{sym}{res['estimated_cache_savings_usd'] * rate:.2f}"),
+            ("8h 工作日预测", f"{sym}{res['projected_workday_usd'] * rate:.2f}"),
+            ("日预算进度", f"{_ascii_bar(res['window_budget_pct'] / 100.0)} {res['window_budget_pct']:.1f}% / {sym}{res['daily_budget_usd'] * rate:.2f}"),
+            ("预算触顶预计", "已触顶" if res["hours_to_budget_cap"] == 0 else (f"约 {res['hours_to_budget_cap']} 小时" if res["hours_to_budget_cap"] is not None else "--")),
+        ]
+        print(f"codex-context-lite | 滚动燃尽率 ({res['note']})\n" + table(("指标", "数值"), rows))
+        return 0
+
+    if cmd == "note":
+        p = argparse.ArgumentParser(prog="codex-context-lite note")
+        p.add_argument("session_key", help="会话 ID / thread_id / source_id")
+        star_grp = p.add_mutually_exclusive_group()
+        star_grp.add_argument("--star", action="store_true")
+        star_grp.add_argument("--unstar", action="store_true")
+        p.add_argument("--tag", default=None, help="逗号分隔的标签，例如 perf,cache")
+        p.add_argument("--text", default=None, help="复盘批注内容")
+        p.add_argument("--json", action="store_true")
+        args = p.parse_args(argv)
+        starred = True if args.star else False if args.unstar else None
+        res = save_session_note(args.session_key, starred=starred, tags=args.tag, note=args.text)
+        if args.json:
+            print(json.dumps(res, ensure_ascii=False, allow_nan=False))
+        else:
+            e = res["entry"]
+            star_txt = "★" if e["starred"] else "☆"
+            tags_txt = " ".join("#" + t for t in e["tags"]) or "--"
+            print(f"已保存批注 [{star_txt}] {args.session_key} · 标签: {tags_txt}")
+            if e["note"]:
+                print("批注: " + clean(e["note"]))
+        return 0
+
+    if cmd == "notes":
+        p = argparse.ArgumentParser(prog="codex-context-lite notes")
+        p.add_argument("--starred", action="store_true")
+        p.add_argument("--tag", default="")
+        p.add_argument("--json", action="store_true")
+        args = p.parse_args(argv)
+        items = list_noted_sessions(starred_only=args.starred, tag=args.tag)
+        if args.json:
+            print(json.dumps({"count": len(items), "entries": items}, ensure_ascii=False, allow_nan=False))
+            return 0
+        if not items:
+            print("暂无匹配的星标或批注会话。")
+            return 0
+        rows = [
+            ("★" if it["starred"] else " ", clean(it["session_key"])[:24],
+             ", ".join("#" + t for t in it["tags"]) or "--", clean(it["note"])[:56] or "--")
+            for it in items
+        ]
+        print(f"codex-context-lite | 本地复盘批注 · {len(items)} 条\n" + table(("星", "会话", "标签", "批注"), rows))
+        return 0
+
+    if cmd == "config":
+        p = argparse.ArgumentParser(prog="codex-context-lite config")
+        p.add_argument("action", nargs="?", choices=("show", "init", "path"), default="show")
+        p.add_argument("--force", action="store_true")
+        p.add_argument("--json", action="store_true")
+        args = p.parse_args(argv)
+        if args.action == "path":
+            print(str(get_config_path()))
+            return 0
+        if args.action == "init":
+            res = init_config(force=args.force)
+            if args.json:
+                print(json.dumps(res, ensure_ascii=False, allow_nan=False))
+            else:
+                print(("已创建配置文件: " if res["created"] else "配置文件已存在（加 --force 覆盖）: ") + res["path"])
+            return 0
+        cfg = load_config(bypass_cache=True)
+        print(json.dumps({"path": str(get_config_path()), "config": cfg}, ensure_ascii=False, indent=2))
+        return 0
 
     raise ValueError("未知子命令: " + str(cmd))

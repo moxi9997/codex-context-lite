@@ -1,6 +1,6 @@
 {
   "name": "codex-context-lite",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Local Codex session Insights, request timelines and live activity with offline reports.",
   "mcpServers": "./.mcp.json",
   "requires_local_executor": true,

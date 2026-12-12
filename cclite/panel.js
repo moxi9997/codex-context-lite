@@ -217,7 +217,7 @@
             if (meterDate) scope.meter_date = meterDate;
             else if (days) scope.meter_days = days;
             return call('context_insights', scope);
-          });
+          }, noteArgs => call('context_note_save', noteArgs));
           revision = data.revision;
         }
         byId('insightsView').removeAttribute('aria-busy');

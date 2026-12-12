@@ -6,8 +6,9 @@
   const tokenDigits = new Intl.NumberFormat('zh-CN', {maximumFractionDigits: 2});
   const pageSize = 8;
   const dayMilliseconds = 86400000;
-  let rootReport, report, openChat, pickDay, loadPhase, limit = pageSize;
-  let selectedProject, selectedTool = null, listMode = 'sessions';
+  let rootReport, report, openChat, pickDay, loadPhase, saveNoteFn, limit = pageSize;
+  let selectedProject, selectedTool = null, listMode = 'sessions', starredOnly = false, displayCurrency = null;
+  let editingNoteRow = null, lastAbMd = '';
   let offlineLocation = null;
   let searchLogs, lookupOffset = 0, lookupNext = null, lookupKey = '', lookupEpoch = 0, lookupTimer;
   let pendingHitFocus = null;
@@ -79,18 +80,32 @@
     tests.disabled = !keys.length;
     const host = byId('taskRows');
     host.replaceChildren();
-    function metric(label, left, right, format, compare = true) {
+    const mdLines = [
+      '# Codex Context Lite · A/B 对照',
+      `- 会话 A：${a.title || a.source_id}`,
+      `- 会话 B：${b.title || b.source_id}`,
+      '', '| 指标 | 会话 A | 会话 B | B − A |', '| --- | ---: | ---: | ---: |',
+    ];
+    function metric(label, left, right, format, compare = true, prefer = null) {
       const row = element('tr');
       row.append(element('th', '', label));
-      for (const value of [left, right]) {
-        const cell = element('td', '', value.text ?? (Number.isFinite(value.value) ? format(value.value) : '未记录'));
-        if (value.note) cell.append(element('small', '', value.note));
-        row.append(cell);
-      }
       const difference = right.value - left.value;
       const comparable = compare && Number.isFinite(left.value) && Number.isFinite(right.value) &&
         !left.partial && !right.partial && !a.partial && !b.partial;
-      row.append(element('td', '', comparable ? (difference > 0 ? '+' : '') + format(difference) : '—'));
+      const winner = (comparable && prefer && difference !== 0)
+        ? ((prefer === 'lower' ? difference < 0 : difference > 0) ? 1 : 0) : -1;
+      const texts = [];
+      for (const [idx, value] of [left, right].entries()) {
+        const txt = value.text ?? (Number.isFinite(value.value) ? format(value.value) : '未记录');
+        texts.push(txt);
+        const cell = element('td', '', txt);
+        if (idx === winner) cell.append(element('span', 'ab-win', '胜出'));
+        if (value.note) cell.append(element('small', '', value.note));
+        row.append(cell);
+      }
+      const deltaTxt = comparable ? (difference > 0 ? '+' : '') + format(difference) : '—';
+      row.append(element('td', '', deltaTxt));
+      mdLines.push(`| ${label} | ${texts[0]} | ${texts[1]} | ${deltaTxt} |`);
       host.append(row);
     }
     function result(test) {
@@ -117,10 +132,12 @@
     }
     const left = measurements(a), right = measurements(b);
     metric('最近一次测试命令结果', result(at[tests.value]), result(bt[tests.value]), String, false);
-    metric('轮次耗时合计', left.time, right.time, v => number(v) + ' 秒');
-    metric('未缓存输入', left.fresh, right.fresh, number);
-    metric('正文输出速度', left.speed, right.speed, v => v.toFixed(1) + ' tok/s');
-    metric('可确认命令重试', left.retries, right.retries, number);
+    metric('轮次耗时合计', left.time, right.time, v => number(v) + ' 秒', true, 'lower');
+    metric('未缓存输入', left.fresh, right.fresh, number, true, 'lower');
+    metric('正文输出速度', left.speed, right.speed, v => v.toFixed(1) + ' tok/s', true, 'higher');
+    metric('可确认命令重试', left.retries, right.retries, number, true, 'lower');
+    lastAbMd = mdLines.join('\n') + '\n';
+    byId('taskCopyMd').hidden = false;
   }
 
   function shortDate(day) {
@@ -428,7 +445,10 @@
     const query = search.value.trim().toLocaleLowerCase();
     const matching = selectedTool === null ? report.sessions :
       report.sessions.filter(row => Object.prototype.hasOwnProperty.call(row.tool_counts, selectedTool));
-    const rows = matching.filter(row => !query || [row.title, row.cwd, row.model, ...(row.model_usage || []).map(m => m.model || '模型未知')].some(
+    const starFiltered = starredOnly ? matching.filter(row => row.note?.starred) : matching;
+    const rows = starFiltered.filter(row => !query || [row.title, row.cwd, row.model,
+      ...(row.model_usage || []).map(m => m.model || '模型未知'),
+      ...(row.note?.tags || []).map(t => '#' + t), row.note?.note].some(
       value => typeof value === 'string' && value.toLocaleLowerCase().includes(query)));
     const sort = byId('insightsSort');
     const callSort = sort.querySelector('[value="calls"]');
@@ -466,6 +486,32 @@
       const location = element('span', 'meta insights-ellipsis', [projectLabel(row.cwd), row.model].filter(Boolean).join(' · '));
       if (row.cwd) location.title = [row.cwd, row.model].filter(Boolean).join(' · ');
       if (location.textContent) identity.append(location);
+      const note = row.note;
+      if (note?.starred || note?.tags?.length || note?.note || saveNoteFn) {
+        const metaRow = element('div', 'session-note-bar');
+        if (saveNoteFn) {
+          const starBtn = element('button', 'star-btn' + (note?.starred ? ' is-starred' : ''), note?.starred ? '★' : '☆');
+          starBtn.type = 'button';
+          starBtn.title = note?.starred ? '取消星标' : '标星此会话';
+          starBtn.onclick = async e => {
+            e.stopPropagation();
+            const key = row.session_key || row.source_id;
+            try {
+              const res = await saveNoteFn({session_key: key, starred: !note?.starred});
+              if (res?.ok) { row.note = res.entry; renderSessions(); }
+            } catch {}
+          };
+          const editBtn = element('button', 'note-edit-btn', note?.note || note?.tags?.length ? '批注' : '+ 批注');
+          editBtn.type = 'button';
+          editBtn.onclick = e => { e.stopPropagation(); openNoteDialog(row); };
+          metaRow.append(starBtn, editBtn);
+        } else if (note?.starred) {
+          metaRow.append(element('span', 'star-btn is-starred', '★'));
+        }
+        for (const t of note?.tags || []) metaRow.append(element('span', 'tag-pill', '#' + t));
+        if (note?.note) metaRow.append(element('span', 'meta note-preview', note.note.slice(0, 48) + (note.note.length > 48 ? '…' : '')));
+        identity.append(metaRow);
+      }
       const amount = row.totals?.total_tokens;
       const usage = element('span', 'insights-session-usage');
       const value = element('strong', 'insights-session-value', amount == null ? '暂无计量' : displayTokens(amount));
@@ -687,10 +733,11 @@
     const lookup = listMode === 'activity';
     byId('lookupPane').hidden = !lookup;
     byId('insightsSessions').hidden = lookup;
-    search.placeholder = {sessions:'搜索标题、项目或模型', projects:'搜索项目目录', tools:'搜索工具名称', models:'搜索模型',
-      activity:'搜索命令、文件路径或报错'}[listMode];
+    search.placeholder = {sessions:'搜索标题、项目、模型或标签', projects:'搜索项目目录', tools:'搜索工具名称', models:'搜索模型',
+      activity:'搜索命令、文件、报错或用户提问'}[listMode];
     search.setAttribute('aria-label', search.placeholder);
     byId('insightsSort').hidden = !sessions;
+    byId('insightsStarFilter').hidden = !sessions;
     byId('insightsRankColumns').hidden = sessions || lookup;
     byId('insightsRankColumns').classList.toggle('model-grid', listMode === 'models');
     byId('modelUsageNote').hidden = listMode !== 'models';
@@ -718,7 +765,9 @@
 
   function queueLookup() {
     const query = search.value.trim();
+    const kind = byId('lookupKind')?.value || 'all';
     const args = {query, offset:lookupOffset};
+    if (kind !== 'all') args.kind = kind;
     if (selectedProject !== undefined) args.project_source_id = report.project_source_id;
     if (report.period) Object.assign(args, {start:report.period.start, end:report.period.end});
     const key = JSON.stringify([args, rootReport.revision]);
@@ -867,6 +916,7 @@
     const focusedDay = focusedChart ? document.activeElement.dataset.day : null;
     const focusedPart = document.activeElement?.closest('.insights-composition-item')?.dataset.metric;
     renderKpis();
+    renderEconomy();
     const totals = report.totals;
     ledger('insightsTokens', [['输入', totals.input_tokens], ['其中已缓存', totals.cached_input_tokens, true],
       ['输出', totals.output_tokens], ['其中推理', totals.reasoning_output_tokens, true]]);
@@ -894,13 +944,72 @@
     byId('insightsNotes').textContent = notes.join(' · ');
   }
 
-  function render(data, open, filterDay, lookup, phaseLoader) {
+  function renderEconomy() {
+    const card = byId('insightsEconomy'), econ = rootReport?.economy;
+    if (!card || !econ) { if (card) card.hidden = true; return; }
+    card.hidden = false;
+    const cur = displayCurrency || econ.currency || 'USD';
+    const rate = cur === 'CNY' ? (econ.cny_rate || 7.2) : 1;
+    const sym = cur === 'CNY' ? '¥' : '$';
+    const money = usd => usd == null ? '—' : sym + (usd * rate).toFixed(2);
+    const activeSessions = report.sessions || [];
+    const costUsd = selectedProject === undefined ? econ.cost_usd :
+      activeSessions.reduce((a, s) => a + (s.ref_cost_usd || 0), 0);
+    const savingsUsd = selectedProject === undefined ? econ.cache_savings_usd :
+      activeSessions.reduce((a, s) => a + (s.cache_savings_usd || 0), 0);
+    const gross = costUsd + savingsUsd;
+    const savePct = gross > 0 ? (100 * savingsUsd / gross).toFixed(1) + '%' : '—';
+    const burn = econ.burn_rate || {};
+    byId('economyCurrency').textContent = cur === 'CNY' ? '¥ CNY' : '$ USD';
+    const grid = byId('economyMetrics');
+    grid.replaceChildren();
+    for (const [label, val, sub] of [
+      ['参考消费（估算）', money(costUsd), econ.metered_sessions + ' 个含计量会话'],
+      ['缓存命中省钱', money(savingsUsd), '较无缓存节省 ' + savePct],
+      [burn.window_hours + 'h 滚动燃尽速率', money(burn.usd_per_hour) + '/h', number(burn.tokens_per_min) + ' tok/min · 活跃 ' + number(burn.sessions_count) + ' 会话'],
+      ['8h 工作日预测', money(burn.projected_workday_usd), burn.hours_to_budget_cap === 0 ? '已达日预算上限' : burn.hours_to_budget_cap != null ? '距日预算约 ' + burn.hours_to_budget_cap + 'h' : '低消耗'],
+    ]) {
+      const box = element('div', 'economy-cell');
+      box.append(element('span', 'meta', label), element('strong', '', val), element('small', 'meta', sub));
+      grid.append(box);
+    }
+    const bud = byId('economyBudget');
+    const cap = econ.budget_cap_usd || 15;
+    const pct = cap > 0 ? Math.min(100, 100 * costUsd / cap) : 0;
+    const rawPct = cap > 0 ? (100 * costUsd / cap).toFixed(1) : '0.0';
+    const level = Number(rawPct) >= 90 ? 'bad' : Number(rawPct) >= 65 ? 'warn' : 'good';
+    const scopeName = {today: '当日', d7: '7 天', d30: '30 天'}[econ.budget_key] || '周期';
+    bud.replaceChildren();
+    const head = element('div', 'health-dim-head');
+    head.append(element('span', 'meta', scopeName + '预算守护（~/.codex-context-lite.json 可配）'),
+      element('strong', '', money(costUsd) + ' / ' + money(cap) + ' (' + rawPct + '%)'));
+    const bar = element('div', 'health-dim-bar');
+    const fill = element('div', 'health-dim-fill');
+    fill.style.width = pct.toFixed(1) + '%'; fill.dataset.level = level;
+    bar.append(fill);
+    bud.append(head, bar);
+  }
+
+  function openNoteDialog(row) {
+    editingNoteRow = row;
+    const dlg = byId('noteDialog');
+    byId('noteSessionLabel').textContent = (row.title || '未命名聊天') + ' · ' + (row.session_key || row.source_id);
+    byId('noteStarInput').checked = !!row.note?.starred;
+    byId('noteTagsInput').value = (row.note?.tags || []).join(', ');
+    byId('noteTextInput').value = row.note?.note || '';
+    byId('noteDialogStatus').textContent = '';
+    if (!dlg.open) dlg.showModal();
+    byId('noteTagsInput').focus();
+  }
+
+  function render(data, open, filterDay, lookup, phaseLoader, noteSaver) {
     if (JSON.stringify(rootReport?.period) !== JSON.stringify(data.period)) lookupOffset = 0;
     rootReport = data;
     openChat = open;
     pickDay = filterDay;
     searchLogs = lookup;
     loadPhase = phaseLoader;
+    saveNoteFn = noteSaver;
     byId('lookupMode').hidden = !lookup;
     paint();
   }
@@ -928,6 +1037,47 @@
     search.focus();
   };
   byId('insightsSort').onchange = resetList;
+  byId('lookupKind')?.addEventListener('change', () => { lookupOffset = 0; lookupKey = ''; queueLookup(); });
+  byId('insightsStarFilter')?.addEventListener('click', () => {
+    starredOnly = !starredOnly;
+    const btn = byId('insightsStarFilter');
+    btn.setAttribute('aria-pressed', String(starredOnly));
+    resetList();
+  });
+  byId('economyCurrency')?.addEventListener('click', () => {
+    const cur = displayCurrency || rootReport?.economy?.currency || 'USD';
+    displayCurrency = cur === 'CNY' ? 'USD' : 'CNY';
+    renderEconomy();
+  });
+  byId('taskCopyMd')?.addEventListener('click', async () => {
+    if (!lastAbMd) return;
+    const btn = byId('taskCopyMd');
+    try {
+      await navigator.clipboard.writeText(lastAbMd);
+      btn.textContent = '✓ 已复制'; btn.classList.add('copied-ok');
+      setTimeout(() => { btn.textContent = '复制对比 Markdown'; btn.classList.remove('copied-ok'); }, 1800);
+    } catch {}
+  });
+  byId('noteCloseBtn')?.addEventListener('click', () => byId('noteDialog')?.close());
+  byId('noteSaveBtn')?.addEventListener('click', async () => {
+    if (!editingNoteRow || !saveNoteFn) return;
+    const btn = byId('noteSaveBtn'); btn.disabled = true;
+    try {
+      const res = await saveNoteFn({
+        session_key: editingNoteRow.session_key || editingNoteRow.source_id,
+        starred: byId('noteStarInput').checked,
+        tags: byId('noteTagsInput').value,
+        note: byId('noteTextInput').value,
+      });
+      if (res?.ok) {
+        editingNoteRow.note = res.entry;
+        byId('noteDialog').close();
+        renderSessions();
+      } else byId('noteDialogStatus').textContent = '保存失败。';
+    } catch (e) {
+      byId('noteDialogStatus').textContent = '保存失败：' + e.message;
+    } finally { btn.disabled = false; }
+  });
   byId('insightsMore').onclick = () => {
     const nextRow = limit;
     limit += pageSize;

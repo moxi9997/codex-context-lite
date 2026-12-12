@@ -8,7 +8,9 @@ from .parser import LocalClock, timestamp
 
 MARKERS = (b'"session_meta"', b'"turn_context"', b'"task_started"', b'"task_complete"', b'"turn_aborted"',
            b'"function_call"', b'"custom_tool_call"', b'"function_call_output"', b'"custom_tool_call_output"',
+           b'"message"', b'"user_message"', b'"UserMessage"',
            *(name.encode("ascii") for name in TOOL_ITEMS))
+SEARCH_KINDS = {"all": None, "command": "命令", "file": "文件", "error": "报错", "user": "提问"}
 PAGE = 20
 
 
@@ -32,37 +34,50 @@ class SearchLog:
         turn = explicit if isinstance(explicit, str) else self.turn
         if typ == "turn_context" or (typ == "event_msg" and sub == "task_started"):
             self.turn = turn
-        if typ == "response_item" and sub not in ("function_call", "custom_tool_call", "function_call_output", "custom_tool_call_output"):
+        if typ == "response_item" and sub not in ("function_call", "custom_tool_call", "function_call_output", "custom_tool_call_output", "message"):
+            return
+        if typ == "response_item" and sub == "message" and p.get("role") != "user":
             return
         if typ == "event_msg" and sub in ("item_started", "item_completed"):
             item = p.get("item")
-            if not isinstance(item, dict) or not isinstance(item.get("type"), str) or item["type"] not in TOOL_ITEMS:
+            if not isinstance(item, dict) or not isinstance(item.get("type"), str) or (item["type"] not in TOOL_ITEMS and item["type"] != "UserMessage"):
                 return
         if typ not in ("response_item", "event_msg", "turn_context"):
             return
         dt = timestamp(event.get("timestamp"))
         self.log.consume(typ, p, line, self.clock.local(dt).isoformat(timespec="milliseconds") if dt else None, turn)
 
-    def hits(self, needle, start, end):
+    def hits(self, needle, start, end, kind="all"):
+        wanted = SEARCH_KINDS.get(kind)
         for row in self.log.visible():
-            if row["kind"] != "tool":
+            if row["kind"] == "user":
+                if wanted != "提问":
+                    continue
+                fields = [("提问", row["preview"])]
+            elif row["kind"] == "tool":
+                if wanted == "提问":
+                    continue
+                fields = []
+                if wanted in (None, "文件"):
+                    fields.extend([("文件", path) for path in row.get("paths", ())])
+                if wanted in (None, "报错") and row["status"] == "failed":
+                    fields.extend([("报错", row["preview"]), ("报错", row.get("search_error"))])
+                if wanted in (None, "命令"):
+                    fields.extend([("命令", row["command"]), ("命令", row.get("search_command"))])
+            else:
                 continue
-            fields = [("文件", path) for path in row.get("paths", ())]
-            if row["status"] == "failed":
-                fields.extend([("报错", row["preview"]), ("报错", row.get("search_error"))])
-            fields.extend([("命令", row["command"]), ("命令", row.get("search_command"))])
-            for kind, value in fields:
+            for hit_kind, value in fields:
                 if not value:
                     continue
                 pos = value.casefold().find(needle)
                 if pos < 0:
                     continue
-                when = (row.get("updated_at") if kind == "报错" else None) or row["timestamp"]
+                when = (row.get("updated_at") if hit_kind == "报错" else None) or row["timestamp"]
                 if (start or end) and (not when or (start and when[:10] < start) or (end and when[:10] > end)):
                     continue
                 left = max(0, pos - 50)
                 excerpt = ("…" if left else "") + value[left:left + 220] + ("…" if len(value) > left + 220 else "")
-                yield {"line": row["line"], "timestamp": when, "turn_id": row["turn_id"], "kind": kind,
+                yield {"line": row["line"], "timestamp": when, "turn_id": row["turn_id"], "kind": hit_kind,
                        "label": row["label"], "excerpt": excerpt, "anchor": activity_anchor(row)}
                 break
 
@@ -72,7 +87,9 @@ class ActivitySearch:
         self.store = store
         self.logs = {}
 
-    def search(self, query="", offset=0, project_source_id=None, start=None, end=None):
+    def search(self, query="", offset=0, project_source_id=None, start=None, end=None, kind="all"):
+        if kind not in SEARCH_KINDS:
+            raise ValueError("未知搜索类型。")
         if not query.strip():
             return {"kind": "search", "entries": [], "count": 0, "next_offset": None, "unreadable": 0}
         for day in (start, end):
@@ -102,7 +119,7 @@ class ActivitySearch:
                     self.store.scanned = None
                     failures += 1
                     continue
-                for hit in index.hits(query, start, end):
+                for hit in index.hits(query, start, end, kind=kind):
                     hits.append(dict(hit, source_id=key, title=row["title"], cwd=row["cwd"]))
             except OSError:
                 self.logs.pop(key, None)
