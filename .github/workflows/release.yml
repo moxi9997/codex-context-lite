@@ -1,0 +1,80 @@
+name: Release Plugin & Hot-Update Bundle
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.7.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Run full unit and packaging tests
+        run: python -B scripts/selftest.py
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Build macOS/Windows ZIPs, hot-update bundle and manifest
+        id: build
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          TAG="${INPUT_TAG:-${GITHUB_REF_NAME}}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          python3 -B scripts/build_plugin.py --release --out-dir dist --tag "${TAG}"
+          python3 -c "
+          import json
+          m = json.load(open('dist/manifest.json', encoding='utf-8'))
+          expected = '${TAG}'.lstrip('vV')
+          assert m['version'] == expected, f'Tag {expected} != plugin.json version {m[\"version\"]}'
+          print('Verified manifest version:', m['version'], 'files:', m['files_count'])
+          "
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.build.outputs.tag }}
+        run: |
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" \
+              dist/codex-context-lite-plugin-*-macos.zip \
+              dist/codex-context-lite-plugin-*-macos.zip.sha256 \
+              dist/codex-context-lite-plugin-*-windows.zip \
+              dist/codex-context-lite-plugin-*-windows.zip.sha256 \
+              dist/codex-context-lite-bundle.json.gz \
+              dist/codex-context-lite-bundle.json.gz.sha256 \
+              dist/manifest.json --clobber
+          else
+            gh release create "${TAG}" \
+              dist/codex-context-lite-plugin-*-macos.zip \
+              dist/codex-context-lite-plugin-*-macos.zip.sha256 \
+              dist/codex-context-lite-plugin-*-windows.zip \
+              dist/codex-context-lite-plugin-*-windows.zip.sha256 \
+              dist/codex-context-lite-bundle.json.gz \
+              dist/codex-context-lite-bundle.json.gz.sha256 \
+              dist/manifest.json \
+              --title "Codex Context Lite ${TAG}" \
+              --generate-notes
+          fi

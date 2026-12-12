@@ -869,3 +869,11 @@ footer { padding-inline: 1px; }
   100% { box-shadow: 0 0 0 0 transparent; }
 }
 .jump-glow { animation: jumpGlow 1.4s ease-out 1; border-color: var(--accent) !important; }
+
+button.panel-version { cursor: pointer; font-variant-numeric: tabular-nums; padding: 2px 7px; font-size: 11.5px; color: var(--muted); background: var(--soft); border: 1px solid var(--line); border-radius: 999px; }
+button.panel-version:hover { color: var(--text); border-color: var(--accent); }
+button.panel-version.has-update { color: #16a34a; border-color: #16a34a88; }
+#updateDialog { box-sizing: border-box; inline-size: min(36rem, 94vw); border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); padding: 18px; }
+#updateDialog::backdrop { background: rgb(0 0 0 / .50); }
+#updateDialog h2 { margin: 0 0 12px; }
+.update-notes { max-height: 12rem; overflow-y: auto; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--soft); margin: 8px 0; font-size: 12px; }

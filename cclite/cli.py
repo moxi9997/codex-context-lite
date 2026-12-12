@@ -18,6 +18,7 @@ from .parser import analyze, estimate, read_meta, readable
 from .redact import redact_text
 from .report import write_html, write_snippet
 from .retries import retry_page
+from .updater import apply_update, check_update
 
 
 def codex_home():
@@ -408,8 +409,34 @@ def main(argv=None):
     parser.add_argument("--prompt-input", action="store_true", help="一次隔离的本地 codex debug prompt-input 诊断")
     parser.add_argument("--doctor", action="store_true", help="输出单会话 5 维启发式体检与定制 /compact 建议")
     parser.add_argument("--redact", action="store_true", help="对终端与 Markdown 文本输出脱敏（掩码路径用户名、邮箱与密钥）")
+    parser.add_argument("--check-update", action="store_true", help="手动检查 GitHub Releases 是否有新版本（默认零后台联网）")
+    parser.add_argument("--update", action="store_true", help="下载并应用 SHA-256 校验通过的最新更新包（失败自动回滚）")
+    parser.add_argument("--force", action="store_true", help="配合 --update 强制重新应用最新更新包")
+    parser.add_argument("--dry-run", action="store_true", help="配合 --update 仅下载与校验，不写入本地文件")
     parser.add_argument("--no-color", action="store_true", help="禁用颜色（当前版本所有终端输出均无 ANSI）")
     args = parser.parse_args(argv)
+    if args.check_update or args.update:
+        if args.check_update and args.update:
+            parser.error("--check-update 与 --update 不能同时指定。")
+        res = apply_update(force=args.force, dry_run=args.dry_run) if args.update else check_update()
+        if args.json:
+            print(json.dumps(res, ensure_ascii=False, allow_nan=False))
+        elif not res.get("ok"):
+            print("codex-context-lite: " + clean(res.get("error") or "操作失败"), file=sys.stderr)
+            return 1
+        elif args.update:
+            print(clean(res.get("message") or "更新完成。"))
+        else:
+            print(f"codex-context-lite | 版本检查")
+            print(f"当前版本: v{res['current_version']}")
+            print(f"最新版本: v{res['latest_version']}" if res.get("latest_version") else "最新版本: --")
+            if res.get("has_update"):
+                hint = "可运行 --update 一键更新" if res.get("can_auto_apply") else "请前往发布页下载更新"
+                print(f"状态: 发现新版本（{hint}）")
+            else:
+                print("状态: 当前已是最新版本")
+            print("发布页: " + str(res.get("releases_url") or ""))
+        return 0 if res.get("ok") else 1
     aggregate = args.all or args.days is not None or args.meter_days is not None
     if args.snippet is None and any(v is not None for v in (args.request, args.compare, args.range)):
         parser.error("--request、--compare 和 --range 需配合 --snippet。")

@@ -10,6 +10,7 @@ from .live import SessionStore
 from .lookup import ActivitySearch
 from .parser import Analyzer
 from .report import render_html
+from .updater import apply_update, check_update
 
 RESOURCE = f"ui://codex-context-lite/context-{__version__}.html"
 INSIGHTS_RESOURCE = f"ui://codex-context-lite/insights-{__version__}.html"
@@ -83,7 +84,7 @@ def sidebar_icons():
     return icons
 
 
-def tool(name, description, properties=None, *, entrypoint=None):
+def tool(name, description, properties=None, *, entrypoint=None, read_only=True, open_world=False):
     meta = {"ui": {"visibility": ["app", "model"] if entrypoint == "thread" else ["app"]},
             "openai/widgetAccessible": True}
     title = name
@@ -94,8 +95,8 @@ def tool(name, description, properties=None, *, entrypoint=None):
         meta["openai/outputTemplate"] = uri
         meta["openai/ui"] = {"entrypoints": [{"type": entrypoint}]}
     entry = {"name": name, "title": title, "description": description, "inputSchema": schema(properties),
-             "annotations": {"readOnlyHint": True, "destructiveHint": False,
-                             "openWorldHint": False, "idempotentHint": True}, "_meta": meta}
+             "annotations": {"readOnlyHint": read_only, "destructiveHint": False,
+                             "openWorldHint": open_world, "idempotentHint": read_only}, "_meta": meta}
     if entrypoint == "global":
         entry["icons"] = sidebar_icons()
     return entry
@@ -131,6 +132,10 @@ TOOLS = [
     tool("context_item", "Read one visible item on explicit expansion, capped at 256000 characters; UI only.",
          {"source_id": SOURCE, "index": {"type": "integer", "minimum": 0},
           "generation": {"type": "string", "maxLength": 128}}),
+    tool("context_update_check", "Manually check GitHub Releases for a newer plugin version; UI only, zero background network.",
+         read_only=True, open_world=True),
+    tool("context_update_apply", "Download and apply a SHA-256 verified release bundle to this plugin directory with atomic rollback; UI only.",
+         {"force": {"type": "boolean"}, "dry_run": {"type": "boolean"}}, read_only=False, open_world=True),
 ]
 
 
@@ -198,6 +203,12 @@ class Server:
             return ui_result({"kind": "ready", "host_thread_id": thread_identity(meta)})
         if name == "context_insights_panel":
             return ui_result({"kind": "ready"})
+        if name == "context_update_check":
+            return ui_result(dict(check_update(), kind="update_check"))
+        if name == "context_update_apply":
+            return ui_result(dict(apply_update(force=bool(arguments.get("force", False)),
+                                               dry_run=bool(arguments.get("dry_run", False))),
+                                  kind="update_apply"))
         source_id = arguments.get("source_id")
         selected = self.store.select(source_id, thread_identity(meta))
         if selected is None:

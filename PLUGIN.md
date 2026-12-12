@@ -1,5 +1,7 @@
 # Codex Context Lite 本地插件
 
+**0.7.0** 在概览新增默认折叠的「会话体检」与定制 `/compact` 建议，升级 `⌘K` 命令面板与全套快捷键，新增时间线十字准星 HUD、Unified Diff 补丁着色、缓存命中变化可读标签、脱敏 Markdown 复盘导出，并在原生面板顶栏版本号处内置**可控在线更新**（默认零后台联网、GitHub 白名单 + 双重 SHA-256 + 自动回滚）。[使用说明](README.md#070-的体检处方与交互升级)
+
 **0.6.8** 可在单会话面板顶部点击「查找 / 跳转」，直接输入请求号、日志行或请求范围。时间线支持四轨耗时、缓存命中变化和单份工具输出摘要试算。左栏「会话汇总」的同任务 A/B 对照可分别选择两个阶段和各自的验收记录。[使用说明](README.md#068-的阶段诊断)
 
 0.6.7 在 **时间线** 增加「选区分析」和「目标窗口容量试算」，在 **概览** 增加可回到原始记录的「诊断线索」。侧栏 **会话汇总 → 同任务 A/B 对照** 可以手动选两个会话核对测试结果。四个入口也可在对应的离线 HTML 中使用。[读数和覆盖范围](README.md#067-的四个诊断入口)
@@ -54,8 +56,22 @@ py -3 scripts/build_plugin.py --platform windows
 
 默认输出 `dist/codex-context-lite-marketplace/`，以及对应平台的 ZIP：
 
-- `codex-context-lite-plugin-0.6.8-macos.zip` 使用 `python3 -B`。
-- `codex-context-lite-plugin-0.6.8-windows.zip` 使用 `py -3 -B`，需要已安装 Python 3.9+ 和 Python Launcher。
+- `codex-context-lite-plugin-0.7.0-macos.zip` 使用 `python3 -B`。
+- `codex-context-lite-plugin-0.7.0-windows.zip` 使用 `py -3 -B`，需要已安装 Python 3.9+ 和 Python Launcher。
+
+也可以通过 `--release` 一次性产出双平台 ZIP、跨平台热更新包（`codex-context-lite-bundle.json.gz`）和 `manifest.json`（推送 `v*` 标签时由 `.github/workflows/release.yml` 自动构建并发布到 GitHub Releases）：
+
+```sh
+python3 scripts/build_plugin.py --release
+```
+
+### 在线检查与热更新
+
+- **面板内更新**：在 Codex 面板顶栏点击版本号（例如 `v0.7.0`）打开更新窗口，点击「检查更新」与「一键更新」，完成后重启 Codex 即可生效。
+- **CLI 更新**：`python3 codex_context_lite.py --check-update` / `python3 codex_context_lite.py --update`（支持 `--dry-run` 与 `--json`）。
+- **单行安装（自动校验 SHA-256）**：
+  - macOS / Linux：`curl -fsSL https://raw.githubusercontent.com/moxi9997/codex-context-lite/main/scripts/install.sh | bash`
+  - Windows PowerShell：`irm https://raw.githubusercontent.com/moxi9997/codex-context-lite/main/scripts/install.ps1 | iex`
 
 两种包的分析与 UI 代码相同，区别仅是本地 Python 启动命令。构建器也能在 macOS 生成 Windows 包，例如 `python3 scripts/build_plugin.py --platform windows --out-dir dist/windows`。测试所需的绝对路径不会进入包。
 
@@ -141,8 +157,10 @@ Windows 终端中文乱码时运行 `chcp 65001`，或设置 `PYTHONUTF8=1`。MC
 | `context_sessions` | app | 本地会话元数据选择器 |
 | `context_insights` | app | 跨会话官方计量汇总、每日可确认用量及会话概况 |
 | `context_item` | app | 显式点击后读取单个条目 |
+| `context_update_check` | app | 手动检查 GitHub Releases 最新版本（默认零后台联网） |
+| `context_update_apply` | app | 下载并校验双重 SHA-256 后原地更新插件（失败自动回滚） |
 
-所有工具声明 `readOnlyHint: true`、`destructiveHint: false`、`openWorldHint: false`。MCP 实现兼容 JSONL stdio 初始化、工具清单与调用、资源清单与读取、ping 和通知；UI 桥使用 MCP Apps `2026-01-26` 握手。
+所有分析类工具声明 `readOnlyHint: true`、`destructiveHint: false`、`openWorldHint: false`；仅在线更新工具在显式触发时访问 GitHub Releases 白名单域名。MCP 实现兼容 JSONL stdio 初始化、工具清单与调用、资源清单与读取、ping 和通知；UI 桥使用 MCP Apps `2026-01-26` 握手。
 
 当前包保留已验证的 `.codex-plugin/plugin.json` + `.mcp.json` 兼容格式。启动配置采用相对 `cwd: "."` 与 `codex_context_mcp.py` 参数；实测本机兼容格式不会展开 `${PLUGIN_ROOT}`，故不依赖该占位符。`-B` 和入口的 `sys.dont_write_bytecode` 禁止在安装缓存生成 Python 字节码。
 

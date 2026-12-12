@@ -57,6 +57,7 @@
 - **时间线悬浮十字准星 HUD**：鼠标滑过时间线柱形时零重绘驱动 SVG 准星与自适应避让读数浮窗，即时查看请求号、窗口占用、缓存命中与未缓存输入。
 - **缓存命中变化可读标签 & 补丁高亮**：在「缓存命中变化」中保留精确首个可见差异与恢复请求数的同时，补充基于可验证记录的线索标签（`压缩` / `模型切换` / `窗口变化` / `长间隔疑似过期` / `单步大增量` / `前缀或顺序变化`）；「日志补丁预览」升级为 `+` / `-` / `@@` 语义着色 Unified Diff。
 - **隐私脱敏复盘导出**：顶栏新增「脱敏复盘」（快捷键 `e`），支持单会话与会话汇总一键复制或下载 `.md` 复盘报告，默认自动掩码本机路径用户名（macOS / Linux / Windows）、邮箱、Bearer Token 与常见 API Key；CLI 同步新增 `--redact` 选项。
+- **可控在线更新（默认零后台联网）**：原生面板顶栏版本号（如 `v0.7.0`）支持点击打开更新窗口，仅在手动点击或 CLI 运行 `--check-update` / `--update` 时请求白名单 `moxi9997/codex-context-lite` GitHub Releases；强制执行**整包 SHA-256 + 逐文件 SHA-256** 双重校验，保留平台专属 `.mcp.json`，更新前自动备份、失败原子回滚。离线导出的静态 HTML 依然保持零外网 CSP。
 
 ### 0.6.8 的阶段诊断
 
@@ -140,7 +141,8 @@ py -3 codex_context_lite.py --last --prompt-input --no-color
 codex-context-lite [--last | --session ID_OR_PATH | --all | --meter-days N | --days N]
                    [--json | --md | --html [OUT] | --snippet OUT]
                    [--request B] [--compare A] [--range FIRST LAST]
-                   [--doctor] [--redact] [--open] [--prompt-input] [--no-color]
+                   [--doctor] [--redact] [--check-update | --update [--force] [--dry-run]]
+                   [--open] [--prompt-input] [--no-color]
 ```
 
 - 默认 `--last`，选 sessions 下**最近修改**的一个 rollout，可能是子代理；要固定主会话请指定 ID 或路径。

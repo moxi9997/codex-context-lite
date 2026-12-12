@@ -19,7 +19,7 @@
     <div class="toolbar" aria-label="实时面板控制">
       <span id="liveStatus" role="status">正在连接 Codex…</span>
       <button id="livePause" aria-pressed="false">暂停更新</button><button id="liveRefresh">刷新</button>
-      <span id="panelVersion" class="panel-version" title="当前面板加载的版本"></span>
+      <button id="panelVersion" type="button" class="panel-version" aria-haspopup="dialog" title="当前面板加载的版本 · 点击检查更新"></button>
     </div>
     <p id="liveSessionsError" class="small" role="status" hidden></p>
     <p id="locateNotice" class="small" role="status" hidden>日志记录已变化，请返回会话汇总重新定位。</p>`;
@@ -408,6 +408,100 @@
     else refresh();
   };
   byId('liveRefresh').onclick = () => {refresh();loadSessions();};
+  const updateDialog = document.createElement('dialog');
+  updateDialog.id = 'updateDialog';
+  updateDialog.setAttribute('aria-labelledby', 'updateTitle');
+  updateDialog.innerHTML = `<h2 id="updateTitle">版本与在线更新</h2>
+    <dl class="reading-grid" id="updateMeta">
+      <div><dt>当前版本</dt><dd id="updateCurrent"></dd></div>
+      <div><dt>最新版本</dt><dd id="updateLatest">—</dd></div>
+      <div><dt>发布时间</dt><dd id="updatePublished">—</dd></div>
+      <div><dt>校验机制</dt><dd>GitHub 白名单 · 双重 SHA-256 · 失败自动回滚</dd></div>
+    </dl>
+    <p id="updateStatus" role="status" class="small">默认零后台联网，仅在手动点击时检查 GitHub Releases。</p>
+    <pre id="updateNotes" class="replay-detail update-notes" hidden></pre>
+    <p class="small">发布页：<code id="updateRepoUrl">https://github.com/moxi9997/codex-context-lite/releases</code></p>
+    <div class="toolbar">
+      <button type="button" id="updateCheckBtn">检查更新</button>
+      <button type="button" id="updateApplyBtn" hidden disabled>一键更新</button>
+      <button type="button" id="updateCloseBtn">关闭</button>
+    </div>`;
+  document.body.append(updateDialog);
+  byId('updateCurrent').textContent = 'v' + document.documentElement.dataset.version;
+  let updateBusy = false;
+  async function runUpdateCheck() {
+    if (updateBusy || !connected) return;
+    updateBusy = true;
+    const checkBtn = byId('updateCheckBtn'), applyBtn = byId('updateApplyBtn');
+    checkBtn.disabled = true; applyBtn.disabled = true;
+    byId('updateStatus').textContent = '正在检查 GitHub Releases…';
+    try {
+      const res = await call('context_update_check', {});
+      byId('updateCurrent').textContent = 'v' + (res.current_version || document.documentElement.dataset.version);
+      if (res.releases_url) byId('updateRepoUrl').textContent = res.releases_url;
+      if (!res.ok) {
+        byId('updateLatest').textContent = '检查失败';
+        byId('updatePublished').textContent = '—';
+        byId('updateNotes').hidden = true;
+        applyBtn.hidden = true;
+        byId('updateStatus').textContent = res.error || '检查更新失败，请稍后重试。';
+      } else {
+        byId('updateLatest').textContent = res.latest_version ? 'v' + res.latest_version : '—';
+        byId('updatePublished').textContent = res.published_at ? String(res.published_at).slice(0, 10) : '—';
+        const notes = (res.notes || '').trim();
+        byId('updateNotes').textContent = notes;
+        byId('updateNotes').hidden = !notes;
+        if (res.has_update) {
+          byId('panelVersion').classList.add('has-update');
+          applyBtn.hidden = !res.can_auto_apply;
+          applyBtn.disabled = !res.can_auto_apply;
+          byId('updateStatus').textContent = res.can_auto_apply
+            ? `发现新版本 v${res.latest_version}，可点击「一键更新」（完成后重启 Codex 生效）。`
+            : `发现新版本 v${res.latest_version}，请从上方发布页手动下载安装包。`;
+        } else {
+          byId('panelVersion').classList.remove('has-update');
+          applyBtn.hidden = true;
+          byId('updateStatus').textContent = `当前已是最新版本 v${res.current_version}。`;
+        }
+      }
+    } catch (error) {
+      byId('updateStatus').textContent = '检查更新失败：' + error.message;
+    } finally {
+      updateBusy = false; checkBtn.disabled = false;
+    }
+  }
+  async function runUpdateApply() {
+    if (updateBusy || !connected) return;
+    updateBusy = true;
+    const checkBtn = byId('updateCheckBtn'), applyBtn = byId('updateApplyBtn');
+    checkBtn.disabled = true; applyBtn.disabled = true;
+    byId('updateStatus').textContent = '正在下载更新包并校验 SHA-256…';
+    try {
+      const res = await call('context_update_apply', {});
+      if (!res.ok) {
+        byId('updateStatus').textContent = res.error || '更新失败，已自动回滚。';
+        applyBtn.disabled = false;
+      } else {
+        applyBtn.hidden = true;
+        byId('panelVersion').classList.remove('has-update');
+        byId('updateStatus').textContent = res.message || '更新完成，请重启 Codex 使新版生效。';
+      }
+    } catch (error) {
+      byId('updateStatus').textContent = '更新失败：' + error.message;
+      applyBtn.disabled = false;
+    } finally {
+      updateBusy = false; checkBtn.disabled = false;
+    }
+  }
+  byId('panelVersion').onclick = () => {
+    if (document.querySelector('dialog[open]') && !updateDialog.open) return;
+    if (!updateDialog.open) updateDialog.showModal();
+    byId('updateCheckBtn').focus();
+    if (connected) runUpdateCheck();
+  };
+  byId('updateCheckBtn').onclick = runUpdateCheck;
+  byId('updateApplyBtn').onclick = runUpdateApply;
+  byId('updateCloseBtn').onclick = () => updateDialog.close();
   picker.onchange = () => select(picker.value);
   backToInsights.onclick = () => select(allSessions);
   range.onchange = () => selectMeterDate(null);
